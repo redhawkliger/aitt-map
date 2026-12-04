@@ -69,20 +69,21 @@ if (map && pitch) map.setPitch(pitch);
 // "Ready" for tests and screenshots: idle with the road details on the map.
 map?.on('idle', () => { if (detailsAdded) window.__mapIdle = true; });
 // First idle, in ms since navigation started: the phone timing gate reads it. Then the road details go on.
-map?.once('idle', () => { window.__mapIdleAt = performance.now(); addRoadDetails(); });
+map?.once('idle', () => { window.__mapIdleAt = performance.now(); addRoadDetails(); addSearch(); });
 // MapLibre 6 can fire its first idle while createMap is still resolving, before the lines above run; a still map
 // then never fires another. One more redraw guarantees an idle after we start listening.
 map?.triggerRepaint();
 
 // Search: Photon on this computer when it is running, our own search files otherwise. ?photon=off uses the files only;
 // ?search=<folder> points at other search files.
-if (map) {
+// Mounted after the first view, so the box costs the first view nothing.
+const addSearch = () => {
   const box = document.createElement('div');
   map.getContainer().appendChild(box);
   const engine = createSearch({ base: dataUrl(q.get('search'), import.meta.env.VITE_SEARCH_URL ?? '/data/us/search', env),
     photon: q.get('photon') === 'off' ? null : (import.meta.env.VITE_PHOTON_URL ?? 'http://localhost:2322') });
   window.__search = { engine, box: mountSearchBox(map, box, engine) };
-}
+};
 
 // "Go to": the three test places.
 if (map) {

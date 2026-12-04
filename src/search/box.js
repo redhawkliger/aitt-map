@@ -62,7 +62,10 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
       show();
       el.dispatchEvent(new CustomEvent('aitt:results', { detail: { text, results: found } }));
       return found;
-    } catch { return []; }
+    } catch (err) {
+      if (!mine.signal.aborted) console.warn('Search failed:', err); // a newer search taking over is not a failure
+      return [];
+    }
   }
   async function pick(i) {
     const r = results[i];

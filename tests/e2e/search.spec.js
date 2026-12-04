@@ -69,6 +69,7 @@ test('known places: first result is right, the map lands on it, and the jump is 
 test('misspelled searches are found in the first three results', async ({ page, request }) => {
   test.setTimeout(10 * 60_000);
   test.skip(!(await photonUp(request)), 'Photon is not running');
+  page.on('console', (m) => { if (m.type() === 'warning' && m.text().includes('Search failed')) console.log('SEARCHFAIL', m.text().slice(0, 400)); });
   await open(page);
   const rows = [];
   for (const [typed, lon, lat, must] of MISSPELLED) {

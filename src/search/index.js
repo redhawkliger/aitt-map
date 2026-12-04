@@ -131,7 +131,7 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
   async function askPhoton(text, limit, signal) {
     if (!photon || Date.now() < photonDownUntil) return null;
     try {
-      const timeout = AbortSignal.timeout(2500);
+      const timeout = AbortSignal.timeout(4000);
       const r = await get(`${photon}/api?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`,
         { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       if (!r.ok) throw new Error(`Photon HTTP ${r.status}`);
