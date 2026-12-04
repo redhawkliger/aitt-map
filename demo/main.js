@@ -6,20 +6,24 @@ import '../src/theme/measure.css';
 import '../src/theme/search.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
-import { createMap, buildStyle, readTokens, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
+import { createMap, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, basemapVariant, createSearch, mountSearchBox } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
 const BASEMAP = dataUrl(q.get('basemap'), import.meta.env.VITE_BASEMAP_URL ?? '/data/california.pmtiles', env);
-const variant = q.get('variant') ?? 'night';
+// ?skin=day|night|planner|newspaper|retro, or the address of a skin file. A broken skin shows Day.
+const skinArg = q.get('skin');
+const skin = !skinArg ? null : /[/.]/.test(skinArg) ? await loadSkin(skinArg) : useSkin(skinArg);
+window.__skin = skin?.id ?? null;
+const variant = skin ? (skin.dark ? 'night' : 'day') : q.get('variant') ?? 'night';
 const center = q.get('center')?.split(',').map(Number);
 const zoom = q.has('zoom') ? Number(q.get('zoom')) : undefined;
 const pitch = q.has('pitch') ? Number(q.get('pitch')) : 0;
 
 document.getElementById('map').dataset.mapVariant = variant;
 const abs = (u) => new URL(u, location.href).href;
-const styleFor = (v) => buildStyle(readTokens(), v, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION });
+const styleFor = (v) => buildStyle(readTokens(), skin ?? v, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION });
 const map = await createMap({
   container: document.getElementById('map'),
   basemapUrl: BASEMAP,

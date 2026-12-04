@@ -2,6 +2,7 @@ export { createMap, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, D
 export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
 export { buildStyle, VARIANTS, FONTS, MAP_SLOTS } from './style/build.js';
 export { readTokens } from './style/tokens.js';
+export { SKINS, checkSkin, useSkin, loadSkin, skinStyle, lintStyle, contrast } from './style/skin.js';
 export { addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, basemapVariant, setLayerData,
   LayerExistsError } from './layers/registry.js';
 export { mountLayerPanel } from './layers/panel.js';

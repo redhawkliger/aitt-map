@@ -99,6 +99,27 @@ function readableLabels(l) {
   return l;
 }
 
+// State names: the stock style shows only the two-letter code below zoom 6 ("CA") and lets cities push it off the
+// map. Ours spells the name out from zoom 4, wraps two-word names, and may sit beside its point when the spot on
+// top of it is taken, so every state is named when the whole country is on screen.
+/** [name, code, lon, lat, the zoom from which the tiles carry the name themselves (the District never is)]. */
+// The Northeast is crowded when the whole country is on screen, so these sit just off the coast, as in an atlas.
+export const EXTRA_STATE_NAMES = [['New Jersey', 'NJ', -73.5, 39.75, 5], ['Maryland', 'MD', -74.4, 38.2, 5],
+  ['Rhode Island', 'RI', -70.9, 40.95, 6], ['District of Columbia', 'DC', -77.02, 38.89, 8]];
+const stateNameSource = () => ({ type: 'geojson', data: { type: 'FeatureCollection', features: EXTRA_STATE_NAMES.map(([name, ref, lon, lat, until], i) => (
+  { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { kind: 'region', name, 'name:en': name, ref, until, sort_key: i } })) } });
+
+function stateNames(l) {
+  const field = l.layout?.['text-field'];
+  return { ...l, layout: { ...l.layout,
+    'text-field': Array.isArray(field) && field[0] === 'step' && field[3] === 6 ? [...field.slice(0, 3), 4, ...field.slice(4)] : field,
+    'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 4, 10.5, 6, 13, 8, 16],
+    'text-variable-anchor-offset': ['center', [0, 0], 'top', [0, 0.3], 'bottom', [0, -0.3], 'left', [0.3, 0], 'right', [-0.3, 0],
+      'top-left', [0.3, 0.3], 'top-right', [-0.3, 0.3], 'bottom-left', [0.3, -0.3], 'bottom-right', [-0.3, -0.3],
+      'top', [0, 1.2], 'bottom', [0, -1.2], 'left', [1.5, 0], 'right', [-1.5, 0]],
+    'text-padding': 0, 'text-max-width': 5, 'text-line-height': 1.05 } };
+}
+
 // Roads: the stock Protomaps widths are drawn for a light, busy map; on ours they read as hairlines. Every road and
 // casing width is scaled up, keeping the stock curve across zooms.
 const ROAD_WIDTH = 1.45;
@@ -124,16 +145,29 @@ function widerRoads(l) {
  *        basemapUrl is the full pmtiles:// URL; glyphs and sprite must be absolute URLs.
  */
 export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '' }) {
-  if (!VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
+  // `variant` may also be a skin: one JSON file with every colour and the effects (src/skins/, src/style/skin.js).
+  const skin = variant && typeof variant === 'object' ? variant : null;
+  if (!skin && !VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
   const t = (slot) => {
-    const v = tokens[`--map-${variant}-${slot}`];
-    if (!v) throw new Error(`Missing map token --map-${variant}-${slot}`);
+    const v = skin ? skin.colors?.[slot] : tokens[`--map-${variant}-${slot}`];
+    if (!v) throw new Error(skin ? `Skin "${skin.id}" has no colour "${slot}"` : `Missing map token --map-${variant}-${slot}`);
     return v;
   };
+  const fx = skin ? { ...skin.effects, dark: !!skin.dark } : { ...EFFECTS[variant], noPois: variant === 'plan' || EFFECTS[variant].noPois };
   const origin = globalThis.location?.origin ?? 'http://localhost';
   let ls = layers('basemap', flavorFrom(t), { lang: 'en' }).map((l) =>
     l.layout?.['text-font'] ? { ...l, layout: { ...l.layout, 'text-font': swapFonts(l.layout['text-font']) } } : l);
   ls = ls.map(readableLabels).map(widerRoads);
+  // State names go on top of every other label, so they are placed first and never lose their spot to a city.
+  ls = [...ls.filter((l) => l.id !== 'places_region'), ...ls.filter((l) => l.id === 'places_region').map(stateNames)];
+  // Four names the tiles do not carry when zoomed out: drawn from our own points until the tiles take over.
+  const region = ls.find((l) => l.id === 'places_region');
+  if (region) {
+    for (const until of [...new Set(EXTRA_STATE_NAMES.map((s) => s[4]))]) {
+      const { 'source-layer': _, ...rest } = region;
+      ls.push({ ...rest, id: `places_region_extra_${until}`, source: 'state-names', minzoom: 3, maxzoom: until, filter: ['==', ['get', 'until'], until] });
+    }
+  }
   // Crisp building edges, like the big maps: a hairline around every footprint from z15.
   const bAt = ls.findIndex((l) => l.id === 'buildings');
   if (bAt > -1) {
@@ -149,9 +183,8 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
   }
   // POI icons arrive pre-coloured in the sprite, so tokens can't recolour them: none on the plan sheet, and only
   // from z17 elsewhere, so a city view isn't buried in shop icons.
-  ls = variant === 'plan' || EFFECTS[variant].noPois ? ls.filter((l) => l.id !== 'pois')
+  ls = fx.noPois ? ls.filter((l) => l.id !== 'pois')
     : ls.map((l) => (l.id === 'pois' ? { ...l, minzoom: Math.max(17, l.minzoom ?? 0) } : l));
-  const fx = EFFECTS[variant];
   const height = ['coalesce', ['get', 'height'], 6];
   if (fx.threeD) {
     // 3D buildings from z15: flat footprints below, extruded blocks above.
@@ -189,10 +222,10 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
   const night = fx.threeD; // sky, fog and light go with the tilted 3D views
   return {
     version: 8,
-    name: `aitt-${variant}`,
+    name: `aitt-${skin?.id ?? variant}`,
     glyphs: glyphs ?? `${origin}/fonts/{fontstack}/{range}.pbf`,
     sprite: sprite ?? `${origin}/sprites/v4/${fx.dark ? 'dark' : 'light'}`,
-    sources: { basemap: { type: 'vector', url: basemapUrl, attribution } },
+    sources: { basemap: { type: 'vector', url: basemapUrl, attribution }, 'state-names': stateNameSource() },
     layers: ls,
     ...(night ? {
       sky: { 'sky-color': t('sky'), 'horizon-color': t('haze'), 'fog-color': t('haze'),
