@@ -5,7 +5,7 @@ import { PMTiles } from 'pmtiles';
 import { pathToFileURL } from 'node:url';
 
 /** A pmtiles Source that reads byte ranges from a local file. */
-class FileSource {
+export class FileSource {
   constructor(path) { this.path = path; this.fh = null; }
   getKey() { return this.path; }
   async getBytes(offset, length) {
@@ -20,7 +20,7 @@ class FileSource {
 
 /**
  * @param {string} path
- * @returns {Promise<{minZoom:number, maxZoom:number, bounds:[number,number,number,number], layers:string[]}>}
+ * @returns {Promise<{minZoom:number, maxZoom:number, bounds:[number,number,number,number], layers:string[], tiles:number}>}
  */
 export async function checkBasemap(path) {
   const source = new FileSource(path);
@@ -33,6 +33,7 @@ export async function checkBasemap(path) {
       maxZoom: h.maxZoom,
       bounds: [h.minLon, h.minLat, h.maxLon, h.maxLat],
       layers: (meta?.vector_layers ?? []).map((l) => l.id),
+      tiles: h.numAddressedTiles,
     };
   } finally {
     await source.close();

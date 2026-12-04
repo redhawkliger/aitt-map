@@ -22,6 +22,27 @@ The basemap tool is go-pmtiles 1.31.2 (downloaded into `bin/` on first run). Cal
 -124.5,32.4,-114.0,42.1, zooms 0–15 (closer zooms reuse z15). First build: Protomaps 2026-11-14, 1.52 GB.
 `data/` is never committed.
 
+## The whole US, in pieces (stage 1 of the US map)
+
+```sh
+npm run basemap:us   # downloads the US (about 18 GB) from the Protomaps build, cuts it into pieces → data/us/
+npm run check:us     # sizes, total, and the pieces compared tile by tile with the uncut US file
+npx playwright test tests/e2e/us.spec.js   # state lines, names in every state, piece edges (pictures in test-results/us/)
+```
+
+One 18 GB file is too big for Cloudflare to cache (its free plan stops at 512 MB a file), so the US map is cut into
+pieces of 500 MB or less. `data/us/pieces.json` lists them; open the demo with `?basemap=/data/us/pieces.json`.
+
+- The area: the 50 states, DC, Puerto Rico and the US Virgin Islands, with a margin of about 20 km past the border
+  (`scripts/us-outline.geojson`).
+- `world-z0-6.pmtiles` is the zoomed-out map of the whole world (zoom 0 to 6).
+- Each other piece is one square of the tile grid, named `z-x-y.pmtiles`, holding zoom 7 to 15 inside that square.
+  The script starts with big squares and splits any that come out over the limit into four.
+- The piece router (`src/pieces.js`, about 60 lines) picks the piece for each tile in the browser. Give `createMap`
+  and `buildStyle` the address of `pieces.json` where they took a `.pmtiles` address before; nothing else changes.
+
+Nothing here is uploaded. Putting the pieces on R2 is a later stage.
+
 ## Look
 
 Night is the main style, accepted by the owner on 2026-11-15 after polish (freeway glow, height-shaded 3D buildings,

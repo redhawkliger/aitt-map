@@ -1,4 +1,5 @@
 export { createMap, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
+export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
 export { buildStyle, VARIANTS, FONTS, MAP_SLOTS } from './style/build.js';
 export { readTokens } from './style/tokens.js';
 export { addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, basemapVariant, setLayerData,

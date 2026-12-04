@@ -17,7 +17,9 @@ function toolName() {
   return `go-pmtiles_${PMTILES_VERSION}_${os}_${arch}.${ext}`;
 }
 
-function ensureTool() {
+/** The pmtiles tool. PMTILES_BIN names one already on this computer; otherwise the pinned one in bin/ (downloaded on first run). */
+export function ensureTool() {
+  if (process.env.PMTILES_BIN) return process.env.PMTILES_BIN;
   const exe = join('bin', process.platform === 'win32' ? 'pmtiles.exe' : 'pmtiles');
   if (existsSync(exe)) return exe;
   mkdirSync('bin', { recursive: true });

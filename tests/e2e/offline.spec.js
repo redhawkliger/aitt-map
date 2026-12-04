@@ -8,6 +8,14 @@ test('an unreachable basemap shows the offline message', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('an unreachable list of map pieces shows the offline message', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/demo/?basemap=/data/missing-pieces.json');
+  await expect(page.locator('.aitt-map-offline')).toHaveText('Map data is offline', { timeout: 5_000 });
+  expect(errors).toEqual([]);
+});
+
 test('without WebGL the map says so instead of crashing', async ({ page }) => {
   await page.addInitScript(() => {
     const orig = HTMLCanvasElement.prototype.getContext;

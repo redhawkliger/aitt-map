@@ -5,17 +5,45 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 maplibregl.setWorkerUrl(workerUrl);
 import { Protocol } from 'pmtiles';
 import { BLANK_PNG } from './blank-tile.js';
+import { indexPieces, pieceFor } from './pieces.js';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 
 export const DEFAULT_CENTER = [-122.0436, 37.5934]; // Union City Blvd at Dyer St (trafficiq/contract example)
 export const DEFAULT_ZOOM = 15;
 export const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://protomaps.com">Protomaps</a>';
 
+const PIECES_URL = /^pmtiles:\/\/(.+?\.json)(?:\/(\d+)\/(\d+)\/(\d+))?$/;
+const piecesLists = new Map(); // list address -> Promise<{list, index}>
+/** Fetch a pieces list once. A failed fetch is forgotten, so the next tile tries again. */
+function loadPieces(url) {
+  if (!piecesLists.has(url)) {
+    piecesLists.set(url, fetch(url)
+      .then((res) => { if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`); return res.json(); })
+      .then((list) => ({ list, index: indexPieces(list) }))
+      .catch((err) => { piecesLists.delete(url); throw err; }));
+  }
+  return piecesLists.get(url);
+}
+
 let protocolAdded = false;
 function addProtocol() {
   if (protocolAdded) return;
   const protocol = new Protocol();
   maplibregl.addProtocol('pmtiles', async (params, abort) => {
+    // A basemap address ending in .json is a list of pieces (src/pieces.js), not one file: send each tile to the
+    // piece that holds it. Everything after that (range requests, caching, the retry below) is the same.
+    const listed = PIECES_URL.exec(params.url);
+    if (listed) {
+      const [, listUrl, z, x, y] = listed;
+      const { list, index } = await loadPieces(listUrl);
+      if (z === undefined) {
+        return { data: { tilejson: '3.0.0', scheme: 'xyz', tiles: [`pmtiles://${listUrl}/{z}/{x}/{y}`],
+          minzoom: list.minzoom, maxzoom: list.maxzoom, bounds: list.bounds } };
+      }
+      const file = pieceFor(index, +z, +x, +y);
+      if (!file) return { data: new Uint8Array() }; // outside the mapped area: an empty tile, not an error
+      params = { ...params, url: `pmtiles://${new URL(file, listUrl).href}/${z}/${x}/${y}` };
+    }
     let r;
     try {
       r = await protocol.tilev4(params, abort);

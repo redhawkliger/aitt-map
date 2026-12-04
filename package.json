@@ -16,6 +16,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "basemap": "node scripts/get-basemap.mjs",
+    "basemap:us": "node scripts/get-us-basemap.mjs",
+    "check:us": "node scripts/check-us-basemap.mjs",
     "test": "vitest run && playwright test",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
