@@ -23,10 +23,12 @@ const searchAndGo = (page, text, pick = 0) => page.evaluate(async ([q, i]) => {
   const t0 = performance.now();
   const results = await box.search(q);
   const answerMs = performance.now() - t0;
+  const t1 = performance.now();
   const went = results.length > i ? await box.pick(i) : null;
+  const slow = went?.ms > 1500 ? performance.getEntriesByType('resource').filter((e) => e.responseEnd > t1 && e.duration > 1000).map((e) => `${e.name.slice(-46)} ${Math.round(e.startTime - t1)}+${Math.round(e.duration)}`).slice(0, 6) : undefined;
   const c = window.__map.getCenter();
   return { results: results.map((r) => ({ name: r.name, detail: r.detail, lon: r.lon, lat: r.lat, kind: r.kind, source: r.source })),
-    answerMs, jumpMs: went?.ms ?? null, center: [c.lng, c.lat], zoom: window.__map.getZoom() };
+    answerMs, jumpMs: went?.ms ?? null, slow, center: [c.lng, c.lat], zoom: window.__map.getZoom() };
 }, [text, pick]);
 const metres = (a, b) => { const R = 6371008.8, k = Math.PI / 180; const h = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 const label = (r) => (r ? [r.name, r.detail].filter(Boolean).join(', ') : '(nothing found)');
@@ -37,13 +39,14 @@ async function runList(page, rows) {
     const first = await searchAndGo(page, typed);
     const top = first.results[0];
     const off = top ? Math.round(metres(first.center, [lon, lat])) : null;
-    out.push({ typed, kind, result: label(top), source: top?.source ?? '', metresOff: off, allowed: WITHIN[kind], firstVisitMs: Math.round(first.jumpMs ?? -1),
+    out.push({ typed, kind, result: label(top), source: top?.source ?? '', metresOff: off, allowed: WITHIN[kind], firstVisitMs: Math.round(first.jumpMs ?? -1), slowFirst: first.slow,
       correct: !!top && label(top).toLowerCase().includes(must.toLowerCase()) && off <= WITHIN[kind] });
   }
   // Second visit to each place: the browser already holds that part of the map.
   for (const row of out) {
     const again = await searchAndGo(page, row.typed);
     row.repeatVisitMs = Math.round(again.jumpMs ?? -1);
+    if (again.slow) row.slowRepeat = again.slow;
   }
   return out;
 }
@@ -88,7 +91,7 @@ test('each keystroke is answered in under 150 ms (95 of 100)', async ({ page, re
   test.setTimeout(5 * 60_000);
   const up = await photonUp(request);
   await open(page, up ? '' : '&photon=off');
-  const words = ['Sacramento', 'Union City', 'Golden Gate', 'Denver Colo', '1600 Penn', 'Fenway Par', 'Honolulu H', 'Mission Bl', 'Albuquerqu', 'Boston Mas'];
+  const words = ['Sacramento', 'Union City', 'Golden Gat', 'Denver Colo', '1600 Penn', 'Fenway Par', 'Honolulu H', 'Mission Bl', 'Albuquerqu', 'Boston Mas'];
   const times = await page.evaluate(async (list) => {
     const out = [];
     for (const w of list) for (let i = 1; i <= w.length; i++) {
@@ -126,9 +129,12 @@ test('Photon finds 100 house addresses in the first three results', async ({ req
   // that a typed address finds its house again; it is not a check against an outside address list.
   const rows = [];
   for (const [state, city, lon, lat] of CAPITALS) {
-    for (const [dx, dy] of [[0.004, 0.003], [-0.006, -0.004]]) {
-      if (rows.length >= 100) break;
-      const rev = await (await request.get(`${PHOTON}/reverse?lon=${lon + dx}&lat=${lat + dy}&limit=1&layer=house`)).json();
+    let taken = 0;
+    for (const [dx, dy] of [[0.004, 0.003], [-0.006, -0.004], [0.008, -0.006], [-0.003, 0.007], [0.012, 0.002], [-0.011, 0.004], [0.002, -0.012], [0.015, 0.011], [-0.016, -0.009], [0.006, 0.016]]) {
+      if (rows.length >= 100 || taken >= 2) break;
+      const rev = await (await request.get(`${PHOTON}/reverse?lon=${lon + dx}&lat=${lat + dy}&limit=5&layer=house&radius=1`)).json();
+      const hit = rev.features?.find((f) => f.properties.housenumber && f.properties.street);
+      if (hit) rev.features = [hit];
       const p = rev.features?.[0]?.properties;
       if (!p?.housenumber || !p.street) continue;
       const at = rev.features[0].geometry.coordinates;
@@ -136,6 +142,7 @@ test('Photon finds 100 house addresses in the first three results', async ({ req
       const got = await (await request.get(`${PHOTON}/api?q=${encodeURIComponent(typed)}&limit=3`)).json();
       const found = got.features.findIndex((f) => metres(f.geometry.coordinates, at) <= 100) + 1;
       rows.push({ typed, foundAt: found });
+      taken++;
     }
   }
   const ok = rows.filter((r) => r.foundAt).length;

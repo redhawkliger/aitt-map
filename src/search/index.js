@@ -106,7 +106,7 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
       for (const c of await findCities(tail.join(','), near, 2)) {
         const { s } = await cityFiles(c);
         for (const [score, i] of s ? best(head, s.streets, 3) : []) {
-          out.push({ score: score + 0.2, name: s.streets[i][0], detail: `${c[0]}, ${c[1]}`, lon: s.streets[i][1], lat: s.streets[i][2], kind: 'street', source: 'files' });
+          out.push({ score: score + 0.2, m: score, pop: 0, name: s.streets[i][0], detail: `${c[0]}, ${c[1]}`, lon: s.streets[i][1], lat: s.streets[i][2], kind: 'street', source: 'files' });
         }
       }
     }
@@ -120,33 +120,62 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
         const s = match(typed, p[0]);
         if (s < 0.5) continue;
         const kind = ZOOM[p[5]] ? p[5] : 'other';
-        out.push({ score: s + Math.min(0.09, Math.log10(1 + p[4]) / 80) + (ZOOM[p[5]] ? 0.01 : 0), name: p[0],
+        out.push({ score: s + Math.min(0.09, Math.log10(1 + p[4]) / 80) + (ZOOM[p[5]] ? 0.01 : 0), m: s, pop: p[4], name: p[0],
           detail: `${STATES[p[1]] ?? p[1]}`, lon: p[2], lat: p[3], kind, place: p[5], source: 'files' });
       }
     }
     return out.sort((p, q) => q.score - p.score);
   }
 
-  async function fromPhoton(text, near, limit, signal) {
+  /** Ask Photon. No pull towards where the map is: a typed name should find the best-known place of that name. */
+  async function askPhoton(text, limit, signal) {
     if (!photon || Date.now() < photonDownUntil) return null;
-    const bias = near ? `&lat=${near[1]}&lon=${near[0]}&location_bias_scale=0.1` : '';
     try {
       const timeout = AbortSignal.timeout(2500);
-      const r = await get(`${photon}/api?q=${encodeURIComponent(text)}&limit=${limit}&lang=en${bias}`,
+      const r = await get(`${photon}/api?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`,
         { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       if (!r.ok) throw new Error(`Photon HTTP ${r.status}`);
-      return (await r.json()).features.map((f, i) => {
-        const p = f.properties; const [lon, lat] = f.geometry.coordinates;
-        const street = [p.housenumber, p.street].filter(Boolean).join(' ');
-        const name = p.name ?? street;
-        const detail = [p.name && street ? street : null, p.city ?? p.county, p.state].filter((v) => v && v !== name).join(', ');
-        return { score: 1 - i / 100, name, detail, lon, lat, kind: ZOOM[p.type] ? p.type : 'other', extent: p.extent, source: 'photon' };
-      });
+      return (await r.json()).features;
     } catch (err) {
       if (signal?.aborted) throw err;
       photonDownUntil = Date.now() + 30_000; // do not wait on a stopped Photon at every keystroke
       return null;
     }
+  }
+
+  /**
+   * Photon's answers, put in our order. Photon ranks by its own idea of importance, which often puts a street or a
+   * shop that merely contains the typed word first ("Hoover Road" for "Hoover Dam"). We prefer: the name that
+   * matches what was typed, the typed house number, the typed state, and towns over streets when no number was typed.
+   */
+  async function fromPhoton(text, limit, signal) {
+    const [head, ...tail] = text.split(',');
+    const number = /^\s*(\d+[a-z]?)\s+\S/i.exec(head)?.[1]?.toLowerCase();
+    const what = number ? head.replace(/^\s*\S+\s+/, '') : head;
+    const state = tail.length ? readCity(tail.join(',')).state : readCity(text).state;
+    let found = await askPhoton(text, Math.max(8, limit + 3), signal);
+    if (!found) return null;
+    // A misspelled last word ("Statue of Libery") finds only places that share the misspelling: ask again with the
+    // word cut short, which Photon completes ("Statue of Libe…").
+    const words = head.trim().split(/\s+/);
+    if (!number && found.length < 3 && words.length > 1 && words.at(-1).length >= 5 && head.trim().length >= 10) {
+      const again = await askPhoton([...words.slice(0, -1), words.at(-1).slice(0, -2)].join(' ') + (tail.length ? ',' + tail.join(',') : ''), 10, signal);
+      found = [...found, ...(again ?? [])];
+    }
+    const places = new Set(['city', 'town', 'village', 'county', 'state']);
+    return found.map((f, i) => {
+      const p = f.properties; const [lon, lat] = f.geometry.coordinates;
+      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+      const name = p.name ?? street;
+      const detail = [p.name && street ? street : null, p.city ?? p.county, p.state].filter((v) => v && v !== name).join(', ');
+      const names = String(p.name ?? '').split(';'); // OpenStreetMap lists other names after a semicolon
+      const fit = number ? match(what, p.street ?? p.name ?? '') : Math.max(...names.map((n) => match(what, n)), state && !tail.length ? match(readCity(text).city, names[0]) : 0);
+      const score = 0.6 - 0.015 * i + 0.3 * fit
+        + (number ? (String(p.housenumber ?? '').toLowerCase() === number ? 0.3 : -0.1) : 0)
+        + (state ? (stateCode(p.state ?? '') === state ? 0.05 : -0.4) : 0)
+        + (!number && places.has(p.type) ? 0.08 : 0) + (!number && p.type === 'street' ? -0.05 : 0);
+      return { score, name, detail, lon, lat, kind: ZOOM[p.type] ? p.type : 'other', extent: p.extent, source: 'photon' };
+    }).sort((x, y) => y.score - x.score);
   }
 
   /**
@@ -165,9 +194,18 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
       const found = await intersections(cross, near);
       if (found.length) return done(found);
     }
-    const fromP = await fromPhoton(q, near, limit, signal);
-    if (fromP?.length) return done(fromP);
-    return done(await fromFiles(q, near));
+    // One or two letters say too little to ask Photon about: our own files answer those at once.
+    const [fromP, fromF] = await Promise.all([q.length < 3 ? null : fromPhoton(q, limit, signal), fromFiles(q, near)]);
+    if (!fromP?.length) return done(fromF);
+    // With Photon up, our own files still help with misspelled town names ("Sacremento"): a well-known town that
+    // nearly matches beats an obscure place that happens to share the misspelling. Not for house addresses.
+    if (/^\s*\d+[a-z]?\s+\S/i.test(q)) return done(fromP);
+    const ours = fromF.filter((r) => r.kind !== 'street').map((r) => ({ ...r, score: 0.5 + 0.3 * Math.min(1, r.m) + Math.min(0.2, Math.log10(1 + r.pop) / 30) }));
+    const same = (x, y) => norm(x.name) === norm(y.name) && metres([x.lon, x.lat], [y.lon, y.lat]) < 20000;
+    // The same town from both: keep Photon's (it names the county and state) with the better of the two scores.
+    for (const o of ours) for (const x of fromP) if (same(x, o)) x.score = Math.max(x.score, o.score);
+    const merged = [...fromP, ...ours.filter((o) => !fromP.some((x) => same(x, o)))].sort((x, y) => y.score - x.score);
+    return done(merged);
   }
 
   return { search, photonIsUp: () => !!photon && Date.now() >= photonDownUntil };
