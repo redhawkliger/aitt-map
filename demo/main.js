@@ -3,10 +3,11 @@ import '../src/theme/map-tokens.css';
 import '../src/theme/controls.css';
 import '../src/theme/panel.css';
 import '../src/theme/measure.css';
+import '../src/theme/search.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
 import { createMap, buildStyle, readTokens, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
-  mountMeasureBar, trafficLayer, installTrafficIcons, basemapVariant } from '../src/index.js';
+  mountMeasureBar, trafficLayer, installTrafficIcons, basemapVariant, createSearch, mountSearchBox } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
@@ -63,7 +64,17 @@ map?.once('idle', () => { window.__mapIdleAt = performance.now(); addRoadDetails
 // then never fires another. One more redraw guarantees an idle after we start listening.
 map?.triggerRepaint();
 
-// "Go to": the three test places (no search yet).
+// Search: Photon on this computer when it is running, our own search files otherwise. ?photon=off uses the files only;
+// ?search=<folder> points at other search files.
+if (map) {
+  const box = document.createElement('div');
+  map.getContainer().appendChild(box);
+  const engine = createSearch({ base: dataUrl(q.get('search'), import.meta.env.VITE_SEARCH_URL ?? '/data/us/search', env),
+    photon: q.get('photon') === 'off' ? null : (import.meta.env.VITE_PHOTON_URL ?? 'http://localhost:2322') });
+  window.__search = { engine, box: mountSearchBox(map, box, engine) };
+}
+
+// "Go to": the three test places.
 if (map) {
   const label = document.createElement('label');
   label.className = 'aitt-goto';

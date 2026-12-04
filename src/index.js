@@ -9,3 +9,5 @@ export { pointsLayer, linesLayer, onFeatureClick, RAMP } from './layers/overlays
 export { trafficLayer, installTrafficIcons, TRAFFIC_ICONS } from './layers/traffic.js';
 export { distanceFt, areaSqFt, measureValue, formatMeasure } from './measure/geo.js';
 export { startMeasure, mountMeasureBar } from './measure/tool.js';
+export { createSearch, readCoordinates, readIntersection } from './search/index.js';
+export { mountSearchBox, goTo } from './search/box.js';

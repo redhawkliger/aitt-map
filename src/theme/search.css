@@ -1,0 +1,18 @@
+/* The search box (src/search/box.js). Colours come from the same panel tokens as the layer panel. */
+.aitt-search { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(420px, calc(100% - 120px));
+  font: 500 14px Overpass, system-ui, sans-serif; }
+.aitt-search input { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; font: inherit;
+  border: 1px solid var(--sf-border, rgba(127, 127, 127, 0.35)); color: var(--sf-text, #13181d); background: var(--sf-surface-raised, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
+.aitt-search input:focus-visible { outline: 2px solid var(--sf-accent, #1f5fad); outline-offset: 1px; }
+.aitt-search ul { list-style: none; margin: 6px 0 0; padding: 4px; border-radius: 10px; background: var(--sf-surface-raised, #fff);
+  border: 1px solid var(--sf-border, rgba(127, 127, 127, 0.35)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
+.aitt-search li { padding: 7px 9px; border-radius: 7px; cursor: pointer; display: flex; flex-direction: column; gap: 1px; color: var(--sf-text, #13181d); }
+.aitt-search li span { font-weight: 400; font-size: 12px; opacity: 0.75; }
+.aitt-search li[aria-selected='true'], .aitt-search li:hover { background: var(--sf-hover, rgba(127, 127, 127, 0.18)); }
+.aitt-search p { margin: 6px 0 0; padding: 7px 10px; border-radius: 10px; font-size: 13px; color: var(--sf-text, #13181d); background: var(--sf-surface-raised, #fff);
+  border: 1px solid var(--sf-border, rgba(127, 127, 127, 0.35)); }
+.aitt-search-pin { width: 16px; height: 16px; border-radius: 50%; background: #d4002a; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+:is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .aitt-search :is(input, ul, p) { background: rgba(21, 26, 31, 0.94); color: #E6EAEE; border-color: #29323B; }
+:is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .aitt-search li { color: #E6EAEE; }
+@media (max-width: 640px) { .aitt-search { top: 56px; left: 10px; transform: none; width: calc(100% - 20px); } }

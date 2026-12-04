@@ -18,6 +18,8 @@
     "basemap": "node scripts/get-basemap.mjs",
     "basemap:us": "node scripts/get-us-basemap.mjs",
     "check:us": "node scripts/check-us-basemap.mjs",
+    "search:build": "node scripts/build-search.mjs",
+    "photon": "node scripts/run-photon.mjs",
     "test": "vitest run && playwright test",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

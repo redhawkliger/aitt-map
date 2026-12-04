@@ -43,6 +43,25 @@ pieces of 500 MB or less. `data/us/pieces.json` lists them; open the demo with `
 
 Nothing here is uploaded. Putting the pieces on R2 is a later stage.
 
+## Search and jump (stage 2 of the US map)
+
+```sh
+npm run search:build   # reads the US pieces, writes the backup search files → data/us/search/ (about 0.6 GB, 10 minutes)
+npm run photon         # starts Photon, our own address search, on this computer (port 2322)
+npx playwright test tests/e2e/search.spec.js   # the search tests; results are listed in data/us/shots/search-*.json
+```
+
+The demo has a search box. What you type is answered in this order:
+
+1. Coordinates (`38.58, -121.49`) are read directly.
+2. Intersections (`Mission Blvd and Decoto Rd, Union City CA`) come from our own search files.
+3. Everything else (house addresses, cities, landmarks) goes to Photon when it is running.
+4. With Photon off, our own search files still answer places, landmarks, and streets in a named city.
+
+The search files are cut from our own map tiles: every place name, every named street, and every spot where two
+named streets meet at ground level, filed under the nearest city, town or village. Photon is free and open source;
+its US data (about 11 GB to download) goes in `data/photon/`. In code: `createSearch()` and `mountSearchBox()`.
+
 ## Look
 
 Night is the main style, accepted by the owner on 2026-11-15 after polish (freeway glow, height-shaded 3D buildings,
