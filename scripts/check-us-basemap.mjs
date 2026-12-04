@@ -32,8 +32,9 @@ function inside(ring, lon, lat) {
   return hit;
 }
 
-export async function checkUs({ samples = 20000, seed = 1 } = {}) {
-  const list = JSON.parse(readFileSync(join(OUT, 'pieces.json'), 'utf8'));
+/** `dir` and `srcFile` point the same checks at another set of pieces (the terrain: --terrain). */
+export async function checkUs({ samples = 20000, seed = 1, dir = OUT, srcFile } = {}) {
+  const list = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const index = indexPieces(list);
   const files = [list.overview, ...list.pieces];
   const problems = [];
@@ -42,7 +43,7 @@ export async function checkUs({ samples = 20000, seed = 1 } = {}) {
   let total = 0;
   let largest = { bytes: 0 };
   for (const f of files) {
-    const path = join(OUT, f.file);
+    const path = join(dir, f.file);
     if (!existsSync(path)) { problems.push(`${f.file} is missing`); continue; }
     const bytes = statSync(path).size;
     total += bytes;
@@ -55,7 +56,7 @@ export async function checkUs({ samples = 20000, seed = 1 } = {}) {
   // 3: the pieces against the one-file US map.
   const open = new Map();
   const archive = (path) => { if (!open.has(path)) open.set(path, new PMTiles(new FileSource(path))); return open.get(path); };
-  const srcPath = join(OUT, 'src', `us-${list.build}.pmtiles`);
+  const srcPath = join(dir, srcFile ?? `src/us-${list.build}.pmtiles`);
   const haveSrc = existsSync(srcPath);
   const counts = { compared: 0, same: 0, bothEmpty: 0, edge: 0 };
   if (haveSrc) {
@@ -64,7 +65,7 @@ export async function checkUs({ samples = 20000, seed = 1 } = {}) {
       const want = await src.getZxy(z, x, y);
       const file = pieceFor(index, z, x, y);
       if (z <= list.overview.maxzoom) return; // the zoomed-out file is the whole world, cut straight from the build
-      const got = file ? await archive(join(OUT, file)).getZxy(z, x, y) : undefined;
+      const got = file ? await archive(join(dir, file)).getZxy(z, x, y) : undefined;
       counts.compared++;
       const a = want?.data ? Buffer.from(want.data) : null;
       const b = got?.data ? Buffer.from(got.data) : null;
@@ -115,9 +116,11 @@ export async function checkUs({ samples = 20000, seed = 1 } = {}) {
 
 if (process.argv[1]?.endsWith('check-us-basemap.mjs')) {
   const samples = Number(process.argv.find((a) => a.startsWith('--samples='))?.split('=')[1] ?? 20000);
-  const r = await checkUs({ samples });
-  writeFileSync(join(OUT, 'check.json'), JSON.stringify(r, null, 1) + '\n');
-  console.log(`build ${r.build}: ${r.files} files, ${r.totalBytes.toLocaleString('en-US')} bytes (${r.totalGB} GB)`);
+  const terrain = process.argv.includes('--terrain');
+  const dir = terrain ? join(OUT, 'terrain') : OUT;
+  const r = await checkUs({ samples, dir, srcFile: terrain ? 'src/us-terrain-z12.pmtiles' : undefined });
+  writeFileSync(join(dir, 'check.json'), JSON.stringify(r, null, 1) + '\n');
+  console.log(`${terrain ? 'terrain' : 'build ' + r.build}: ${r.files} files, ${r.totalBytes.toLocaleString('en-US')} bytes (${r.totalGB} GB)`);
   console.log(`largest: ${r.largest.file} ${(r.largest.bytes / 1e6).toFixed(1)} MB (limit 512 MB) → ${r.sizeOk ? 'PASS' : 'FAIL'}`);
   if (r.dataChecked) {
     console.log(`tiles compared with the one-file US map: ${r.compared} (${r.edge} at piece edges); `

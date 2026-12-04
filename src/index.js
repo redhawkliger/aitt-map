@@ -1,6 +1,6 @@
-export { createMap, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
+export { createMap, setGround3D, warmPieces, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
 export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
-export { buildStyle, VARIANTS, FONTS, MAP_SLOTS } from './style/build.js';
+export { buildStyle, VARIANTS, FONTS, MAP_SLOTS, TERRAIN_ATTRIBUTION } from './style/build.js';
 export { readTokens } from './style/tokens.js';
 export { SKINS, checkSkin, useSkin, loadSkin, skinStyle, lintStyle, contrast } from './style/skin.js';
 export { addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, basemapVariant, setLayerData,

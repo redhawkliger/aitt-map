@@ -30,6 +30,39 @@ describe('default skins', () => {
   }
 });
 
+describe('terrain', () => {
+  const withTerrain = { ...opts, terrain: { url: 'pmtiles://http://localhost/data/us/terrain/pieces.json', threeD: true }, globe: true, buildings3d: true };
+  for (const skin of SKINS) {
+    it(`${skin.name}: labels stay readable over hill shading, and the shading sits under water, roads and names`, () => {
+      const style = skinStyle(skin, withTerrain);
+      expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
+      expect(lintStyle(style).problems).toEqual([]);
+      const ids = style.layers.map((l) => l.id);
+      expect(ids.indexOf('hillshade')).toBeGreaterThan(0);
+      expect(ids.indexOf('hillshade')).toBeLessThan(ids.indexOf('water'));
+      expect(style.layers.filter((l) => l.type === 'symbol').every((l) => ids.indexOf(l.id) > ids.indexOf('hillshade'))).toBe(true);
+      expect(style.sources.terrain.attribution).toMatch(/mapterhorn\.com\/attribution/);
+      expect(style.sources.terrain).toMatchObject({ type: 'raster-dem', encoding: 'terrarium', tileSize: 512 });
+      expect(style.terrain.source).toBe('terrain-3d');
+      expect(style.projection).toEqual({ type: 'globe' });
+      expect(style.sky).toBeTruthy();
+      expect(style.layers.some((l) => l.type === 'fill-extrusion')).toBe(true);
+    });
+  }
+  it('a style built without terrain has none of it', () => {
+    const style = skinStyle('day', opts);
+    expect(style.sources.terrain).toBeUndefined();
+    expect(style.terrain).toBeUndefined();
+    expect(style.projection).toBeUndefined();
+    expect(style.layers.some((l) => l.type === 'hillshade')).toBe(false);
+  });
+  it('the lint catches a label with no real halo over hill shading', () => {
+    const style = skinStyle('day', withTerrain);
+    style.layers.push({ id: 'thin', type: 'symbol', source: 'basemap', layout: { 'text-field': 'x' }, paint: { 'text-color': '#000000', 'text-halo-color': '#FFFFFF', 'text-halo-width': 0.4 } });
+    expect(lintStyle(style).problems).toEqual(['thin: halo under 1 px over hill shading']);
+  });
+});
+
 describe('skin checks', () => {
   const day = SKINS[0];
   it('measures contrast', () => {

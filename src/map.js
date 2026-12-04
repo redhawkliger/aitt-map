@@ -5,7 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 maplibregl.setWorkerUrl(workerUrl);
 import { Protocol } from 'pmtiles';
 import { BLANK_PNG } from './blank-tile.js';
-import { indexPieces, pieceFor } from './pieces.js';
+import { indexPieces, pieceFor, tileAt } from './pieces.js';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 
 export const DEFAULT_CENTER = [-122.0436, 37.5934]; // Union City Blvd at Dyer St (trafficiq/contract example)
@@ -25,11 +25,42 @@ function loadPieces(url) {
   return piecesLists.get(url);
 }
 
+let seaLevel = null;
+/** A height tile that is 0 m everywhere (terrarium coding: red 128, green 0, blue 0), made once. */
+function seaLevelTile() {
+  seaLevel ??= (async () => {
+    const c = new OffscreenCanvas(64, 64);
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgb(128,0,0)';
+    g.fillRect(0, 0, 64, 64);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  })();
+  return seaLevel;
+}
+
+let readTile = null;
+/**
+ * Get a pieces list ready for a view before the map asks: read the list, then the index of the piece under
+ * `center`. MapLibre only asks for its first tile once its worker is up; doing this meanwhile saves the first view
+ * two or three round trips on a phone. Best effort: a failure here is silent, the map's own request will report it.
+ * @param {string} listUrl  address of a pieces list (….json)
+ */
+export function warmPieces(listUrl, center, zoom) {
+  if (!/\.json$/.test(listUrl) || !center) return;
+  addProtocol();
+  const url = new URL(listUrl, location.href).href;
+  loadPieces(url).then(({ list }) => {
+    const z = Math.max(0, Math.min(Math.floor(zoom ?? 0), list.maxzoom));
+    const [x, y] = tileAt(center[0], center[1], z);
+    return readTile({ url: `pmtiles://${url}/${z}/${x}/${y}`, type: 'arrayBuffer' }, new AbortController());
+  }).catch(() => {});
+}
+
 let protocolAdded = false;
 function addProtocol() {
   if (protocolAdded) return;
   const protocol = new Protocol();
-  maplibregl.addProtocol('pmtiles', async (params, abort) => {
+  readTile = async (params, abort) => {
     // A basemap address ending in .json is a list of pieces (src/pieces.js), not one file: send each tile to the
     // piece that holds it. Everything after that (range requests, caching, the retry below) is the same.
     const listed = PIECES_URL.exec(params.url);
@@ -41,7 +72,8 @@ function addProtocol() {
           minzoom: list.minzoom, maxzoom: list.maxzoom, bounds: list.bounds } };
       }
       const file = pieceFor(index, +z, +x, +y);
-      if (!file) return { data: new Uint8Array() }; // outside the mapped area: an empty tile, not an error
+      // Outside the mapped area: an empty tile, not an error. For ground heights "empty" is a flat tile at sea level.
+      if (!file) return { data: list.kind === 'terrain' ? await seaLevelTile() : new Uint8Array() };
       params = { ...params, url: `pmtiles://${new URL(file, listUrl).href}/${z}/${x}/${y}` };
     }
     let r;
@@ -55,8 +87,10 @@ function addProtocol() {
       if (key) protocol.tiles.delete(key);
       r = await protocol.tilev4(params, abort);
     }
+    if (r.data === null && listed && piecesLists.has(listed[1]) && (await piecesLists.get(listed[1])).list.kind === 'terrain') return { data: await seaLevelTile() };
     return r.data === null && params.type !== 'json' ? { data: BLANK_PNG } : r;
-  });
+  };
+  maplibregl.addProtocol('pmtiles', (params, abort) => readTile(params, abort));
   protocolAdded = true;
 }
 
@@ -96,6 +130,7 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   }
   addProtocol();
   const absolute = new URL(basemapUrl, location.href).href;
+  warmPieces(absolute, center, zoom);
   const s = typeof style === 'function' ? style(absolute) : style ?? standInStyle(absolute);
   const f = { ...FEEL, ...feel };
   const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,
@@ -131,6 +166,18 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
     map.once('load', () => map.off('error', early));
   });
   return map;
+}
+
+/**
+ * Turn the 3D ground on or off on a map whose style was built with `terrain` (hill shading stays as it is).
+ * Tilt the map (right-drag, or two fingers) to see the slopes.
+ */
+export function setGround3D(map, on, exaggeration = 1) {
+  const shade = map.getStyle().sources.terrain;
+  if (!shade) return false;
+  if (on && !map.getSource('terrain-3d')) map.addSource('terrain-3d', { ...shade });
+  map.setTerrain(on ? { source: 'terrain-3d', exaggeration } : null);
+  return true;
 }
 
 /** True when the browser can make a WebGL context (MapLibre 5 needs WebGL2). */

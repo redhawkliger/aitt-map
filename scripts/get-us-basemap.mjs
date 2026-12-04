@@ -70,23 +70,16 @@ function download(exe, build, src) {
   renameSync(part, src);
 }
 
-async function cut(exe, build, src) {
-  const dir = join(OUT, `v${build}`);
-  mkdirSync(dir, { recursive: true });
-  const rel = (name) => `v${build}/${name}`;
-
-  // The zoomed-out map covers the whole world, so Canada, Mexico and the oceans are not blank around the US.
-  const overview = join(dir, `world-z0-${OVERVIEW_MAX}.pmtiles`);
-  if (!existsSync(overview)) {
-    run(exe, ['extract', `https://build.protomaps.com/${build}.pmtiles`, overview, `--maxzoom=${OVERVIEW_MAX}`, '--quiet']);
-  }
-
+/**
+ * Cut `src` into squares of the tile grid, each one file of PIECE_LIMIT bytes or less holding minzoom..maxzoom.
+ * A square that comes out too big is split in four. Used for the basemap and for the terrain.
+ */
+export async function cutSquares({ exe, src, dir, rel, minzoom, maxzoom }) {
   const pieces = [];
   const cutOne = async (z, x, y) => {
     const name = `${z}-${x}-${y}.pmtiles`;
     const file = join(dir, name);
-    run(exe, ['extract', src, file, `--bbox=${cutBox(z, x, y).join(',')}`, `--minzoom=${OVERVIEW_MAX + 1}`,
-      `--maxzoom=${MAX_ZOOM}`, '--quiet']);
+    run(exe, ['extract', src, file, `--bbox=${cutBox(z, x, y).join(',')}`, `--minzoom=${minzoom}`, `--maxzoom=${maxzoom}`, '--quiet']);
     const bytes = statSync(file).size;
     const { tiles } = await checkBasemap(file);
     if (!tiles) { rmSync(file); return; } // nothing of the US in this square
@@ -101,6 +94,21 @@ async function cut(exe, build, src) {
     pieces.push({ z, x, y, file: rel(name), bytes, tiles });
   };
   for (const [z, x, y] of startTiles(JSON.parse(readFileSync(REGION, 'utf8')))) await cutOne(z, x, y);
+  return pieces.sort((a, b) => a.z - b.z || a.x - b.x || a.y - b.y);
+}
+
+async function cut(exe, build, src) {
+  const dir = join(OUT, `v${build}`);
+  mkdirSync(dir, { recursive: true });
+  const rel = (name) => `v${build}/${name}`;
+
+  // The zoomed-out map covers the whole world, so Canada, Mexico and the oceans are not blank around the US.
+  const overview = join(dir, `world-z0-${OVERVIEW_MAX}.pmtiles`);
+  if (!existsSync(overview)) {
+    run(exe, ['extract', `https://build.protomaps.com/${build}.pmtiles`, overview, `--maxzoom=${OVERVIEW_MAX}`, '--quiet']);
+  }
+
+  const pieces = await cutSquares({ exe, src, dir, rel, minzoom: OVERVIEW_MAX + 1, maxzoom: MAX_ZOOM });
 
   const overviewBytes = statSync(overview).size;
   const list = {
@@ -108,7 +116,7 @@ async function cut(exe, build, src) {
     limitBytes: PIECE_LIMIT, totalBytes: overviewBytes + pieces.reduce((a, p) => a + p.bytes, 0),
     tool: `pmtiles ${PMTILES_VERSION}`, created: new Date().toISOString().slice(0, 10),
     overview: { file: rel(`world-z0-${OVERVIEW_MAX}.pmtiles`), maxzoom: OVERVIEW_MAX, bytes: overviewBytes },
-    pieces: pieces.sort((a, b) => a.z - b.z || a.x - b.x || a.y - b.y),
+    pieces,
   };
   writeFileSync(join(OUT, 'pieces.json'), JSON.stringify(list, null, 1) + '\n');
   console.log(`build ${build}: ${pieces.length + 1} files, ${(list.totalBytes / 1e9).toFixed(2)} GB → ${join(OUT, 'pieces.json')}`);

@@ -83,6 +83,8 @@ export function lintStyle(style) {
   const problems = [];
   const families = new Set();
   const literal = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+  const shaded = style.layers.some((l) => l.type === 'hillshade');
+  const haloWidth = (w) => (typeof w === 'number' ? w : Array.isArray(w) ? Math.min(...w.flat(4).filter((v, i, all) => typeof v === 'number' && typeof all[i - 1] === 'number')) : 0);
   for (const l of style.layers) {
     if (l.type !== 'symbol') continue;
     for (const p of ['text-allow-overlap', 'icon-allow-overlap', 'text-ignore-placement', 'icon-ignore-placement']) {
@@ -91,6 +93,8 @@ export function lintStyle(style) {
     if (l.layout?.['text-overlap'] && l.layout['text-overlap'] !== 'never') problems.push(`${l.id}: text-overlap lets labels overlap`);
     JSON.stringify(l.layout?.['text-font'] ?? []).replace(/"([A-Z][A-Za-z]+) [A-Za-z ]+?(?: v\d+)?"/g, (_, fam) => { families.add(fam); return ''; });
     const text = literal(l.paint?.['text-color']); const halo = literal(l.paint?.['text-halo-color']);
+    // Over hill shading the halo is what keeps text readable: it must be there and wide enough to see.
+    if (shaded && l.layout?.['text-field'] && halo && !(haloWidth(l.paint?.['text-halo-width']) >= 1)) problems.push(`${l.id}: halo under 1 px over hill shading`);
     if (l.layout?.['text-field'] && text && halo && contrast(text, halo) < MIN_CONTRAST) problems.push(`${l.id}: text ${text} on halo ${halo} has contrast ${contrast(text, halo).toFixed(2)}`);
     // A road shield's number sits on its own sign (the icon), so it needs no halo.
     if (l.layout?.['text-field'] && text && !halo && !l.layout['icon-image']) problems.push(`${l.id}: text has no halo colour`);

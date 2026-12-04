@@ -20,6 +20,7 @@
     "check:us": "node scripts/check-us-basemap.mjs",
     "search:build": "node scripts/build-search.mjs",
     "photon": "node scripts/run-photon.mjs",
+    "terrain:us": "node scripts/get-us-terrain.mjs",
     "test": "vitest run && playwright test",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

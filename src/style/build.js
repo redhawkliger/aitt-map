@@ -102,6 +102,9 @@ function readableLabels(l) {
 // State names: the stock style shows only the two-letter code below zoom 6 ("CA") and lets cities push it off the
 // map. Ours spells the name out from zoom 4, wraps two-word names, and may sit beside its point when the spot on
 // top of it is taken, so every state is named when the whole country is on screen.
+/** Credit for the ground heights: Mapterhorn asks for a link to its attribution page, which lists every source. */
+export const TERRAIN_ATTRIBUTION = '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a> (USGS 3DEP, Copernicus DEM)';
+
 /** [name, code, lon, lat, the zoom from which the tiles carry the name themselves (the District never is)]. */
 // The Northeast is crowded when the whole country is on screen, so these sit just off the coast, as in an atlas.
 export const EXTRA_STATE_NAMES = [['New Jersey', 'NJ', -73.5, 39.75, 5], ['Maryland', 'MD', -74.4, 38.2, 5],
@@ -141,10 +144,14 @@ function widerRoads(l) {
  * The MapLibre style for one variant; every colour comes from the tokens.
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {'night'|'day'|'plan'|'neon'|'matrix'|'ember'|'cyber'|'report'} variant
- * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string}} opts
+ * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string, globe?: boolean, buildings3d?: boolean,
+ *          terrain?: {url: string, attribution?: string, hillshade?: boolean, threeD?: boolean, exaggeration?: number}}} opts
  *        basemapUrl is the full pmtiles:// URL; glyphs and sprite must be absolute URLs.
+ *        terrain: ground heights (scripts/get-us-terrain.mjs). url is the full pmtiles:// URL of its pieces list;
+ *        hillshade (default on) shades the hills; threeD lifts the ground so a tilted view shows real slopes.
+ *        globe: the zoomed-out map is a globe. buildings3d: 3D buildings from zoom 15 in any skin.
  */
-export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '' }) {
+export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false }) {
   // `variant` may also be a skin: one JSON file with every colour and the effects (src/skins/, src/style/skin.js).
   const skin = variant && typeof variant === 'object' ? variant : null;
   if (!skin && !VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
@@ -186,7 +193,7 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
   ls = fx.noPois ? ls.filter((l) => l.id !== 'pois')
     : ls.map((l) => (l.id === 'pois' ? { ...l, minzoom: Math.max(17, l.minzoom ?? 0) } : l));
   const height = ['coalesce', ['get', 'height'], 6];
-  if (fx.threeD) {
+  if (fx.threeD || buildings3d) {
     // 3D buildings from z15: flat footprints below, extruded blocks above.
     ls = ls.flatMap((l) => l.id !== 'buildings' ? [l] : [
       { ...l, maxzoom: 15 },
@@ -219,14 +226,27 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
     const at = ls.findIndex((l) => l.id === `${id}_casing_early` || l.id === `${id}_casing` || l.id === id);
     ls.splice(at, 0, glow);
   }
-  const night = fx.threeD; // sky, fog and light go with the tilted 3D views
+  // Hill shading: drawn over the land colours and under water, roads and names, so nothing is harder to read.
+  if (terrain && terrain.hillshade !== false) {
+    const at = ls.findIndex((l) => l.id === 'water');
+    ls.splice(at < 0 ? 1 : at, 0, { id: 'hillshade', type: 'hillshade', source: 'terrain',
+      paint: { 'hillshade-exaggeration': fx.dark ? 0.3 : 0.4, 'hillshade-illumination-direction': 315,
+        'hillshade-shadow-color': fx.dark ? '#000000' : '#4A4E55', 'hillshade-accent-color': fx.dark ? '#000000' : '#4A4E55',
+        'hillshade-highlight-color': fx.dark ? '#8891A0' : '#FFFFFF' } });
+  }
+  const dem = (url) => ({ type: 'raster-dem', url, tileSize: 512, encoding: 'terrarium', attribution: terrain.attribution ?? TERRAIN_ATTRIBUTION });
+  const night = fx.threeD || buildings3d || globe || !!terrain?.threeD; // sky, fog and light go with the tilted 3D views
   return {
     version: 8,
     name: `aitt-${skin?.id ?? variant}`,
     glyphs: glyphs ?? `${origin}/fonts/{fontstack}/{range}.pbf`,
     sprite: sprite ?? `${origin}/sprites/v4/${fx.dark ? 'dark' : 'light'}`,
-    sources: { basemap: { type: 'vector', url: basemapUrl, attribution }, 'state-names': stateNameSource() },
+    sources: { basemap: { type: 'vector', url: basemapUrl, attribution }, 'state-names': stateNameSource(),
+      // MapLibre wants the 3D ground and the hill shading on two sources, or the shading shows seams.
+      ...(terrain ? { terrain: dem(terrain.url) } : {}), ...(terrain?.threeD ? { 'terrain-3d': dem(terrain.url) } : {}) },
     layers: ls,
+    ...(terrain?.threeD ? { terrain: { source: 'terrain-3d', exaggeration: terrain.exaggeration ?? 1 } } : {}),
+    ...(globe ? { projection: { type: 'globe' } } : {}),
     ...(night ? {
       sky: { 'sky-color': t('sky'), 'horizon-color': t('haze'), 'fog-color': t('haze'),
         'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 },

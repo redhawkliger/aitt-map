@@ -94,6 +94,35 @@ Tests: `npx vitest run tests/unit/skins.test.js` and `npx playwright test tests/
 compares each skin at zoom 12, 15 and 18 with saved pictures (`tests/e2e/skins.spec.js-snapshots/`, 1% allowed);
 after changing a skin on purpose, save new pictures with `--update-snapshots`.
 
+## Terrain and 3D (stage 4 of the US map)
+
+```sh
+npm run terrain:us              # US ground heights from Mapterhorn (23 GB), cut into pieces of 512 MB or less → data/us/terrain/
+npm run check:us -- --terrain   # sizes, and thousands of tiles compared with the uncut file
+npx playwright test tests/e2e/terrain.spec.js
+```
+
+| What | How to turn it on (`buildStyle` / `skinStyle` option) | In the demo |
+| --- | --- | --- |
+| Hill shading | `terrain: { url: 'pmtiles://…/data/us/terrain/pieces.json' }` | `?terrain=1` |
+| 3D ground | `terrain: { url, threeD: true, exaggeration: 1 }`, or `setGround3D(map, true)` later | `&relief=3d` (add `&pitch=60`) |
+| 3D buildings (zoom 15 up) | `buildings3d: true` (Night and Retro have them already) | `&buildings=3d` |
+| Sky | comes with 3D ground, 3D buildings and the globe | |
+| Globe when zoomed out | `globe: true` | `&globe=1` |
+
+The heights are zoom 0 to 12 (about 15 m per pixel in the lower 48), stored as 512 px webp pictures in the
+"terrarium" coding. They use the same piece router as the basemap; outside the pieces (open ocean) the ground is
+flat at sea level. The shading is drawn over the land colours and under water, roads and names, and every label
+keeps a halo at least 1 px wide over it (`lintStyle` checks this).
+
+Licence: the tiles are from [Mapterhorn](https://mapterhorn.com/attribution). In the US the source is USGS 3DEP
+(public domain), with the Copernicus DEM as fill (free and open, credit required). The map credits show
+"© Mapterhorn (USGS 3DEP, Copernicus DEM)" with a link to Mapterhorn's attribution page whenever terrain is on.
+
+First view: `createMap` now reads the pieces list and the index of the piece under the starting point while
+MapLibre is still starting (`warmPieces`), and the demo page asks for the lists while the code downloads
+(`public/preload-pieces.js`).
+
 ## Look
 
 Night is the main style, accepted by the owner on 2026-11-15 after polish (freeway glow, height-shaded 3D buildings,

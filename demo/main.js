@@ -6,7 +6,7 @@ import '../src/theme/measure.css';
 import '../src/theme/search.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
-import { createMap, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
+import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, basemapVariant, createSearch, mountSearchBox } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
@@ -23,7 +23,13 @@ const pitch = q.has('pitch') ? Number(q.get('pitch')) : 0;
 
 document.getElementById('map').dataset.mapVariant = variant;
 const abs = (u) => new URL(u, location.href).href;
-const styleFor = (v) => buildStyle(readTokens(), skin ?? v, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION });
+// Ground heights (npm run terrain:us): ?terrain=1 (or the address of a terrain pieces list) adds hill shading;
+// &relief=3d lifts the ground, &globe=1 makes the zoomed-out map a globe, &buildings=3d adds 3D buildings.
+const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.get('terrain'), import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env) : null;
+const styleFor = (v) => buildStyle(readTokens(), skin ?? v, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
+  terrain: TERRAIN ? { url: 'pmtiles://' + abs(TERRAIN), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
+  globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d' });
+if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
 const map = await createMap({
   container: document.getElementById('map'),
   basemapUrl: BASEMAP,
