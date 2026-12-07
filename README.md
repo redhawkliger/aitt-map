@@ -240,3 +240,12 @@ Try them: `http://localhost:5199/demo/?basemap=/data/us/pieces.json`, the **Them
 (`&theme=topo` opens one directly, `&sample=1` adds made-up crash dots). Newspaper's label font is Newsreader, open-licence (OFL);
 Grayscale and Topo use Overpass. Contours are cut in the
 browser by maplibre-contour (BSD-3-Clause). The apps stay on Day and on package 1.0.0; themes are package 1.1.0.
+
+### Route shields
+
+Route numbers sit on real shield shapes, the same set on every theme and skin: Interstate (MUTCD M1-1), Business
+Interstate (M1-2), US route (M1-4), state route (M1-5 circle, California's green spade, a rectangle for the states that
+use one), county route (M1-6) and a plain sign for the rest. They are our own SVG paths (`src/style/shields.js`), drawn
+in the browser at four times screen size; no sprite files. `shieldSvg(kind, size)` gives one as an SVG for a legend or a
+report, and `shieldKind(network)` says which kind a route is. Pass `stateShields: false` to the style builder to use
+the generic state circle everywhere.

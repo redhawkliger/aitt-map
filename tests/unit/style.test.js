@@ -24,7 +24,8 @@ describe('buildStyle', () => {
   it('every color in the style comes from the tokens', () => {
     const allowed = new Set(Object.values(tokens));
     const style = buildStyle(tokens, 'night', OPTS);
-    const stray = colorsIn(style.layers).filter((c) => !allowed.has(c));
+    // route shields are signs with their own fixed colours (src/style/shields.js)
+    const stray = colorsIn(style.layers.filter((l) => l.id !== 'roads_shields')).filter((c) => !allowed.has(c));
     expect(stray).toEqual([]);
   });
 

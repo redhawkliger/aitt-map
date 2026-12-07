@@ -10,7 +10,6 @@
  *     "rivers": "#9DBCCB",                                   colour of river and stream lines
  *     "waterlines": { "color", "width", "offsets": [4, 8], "minzoom" }   lines inside the water, along the coast
  *     "buildingsFrom": 15,                                   buildings only from this zoom
- *     "noShields": true,                                     no route-number shields (they are coloured pictures)
  *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
  *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "edgeFrom": {class: zoom},
  *                "far": {class: {"color", "until"}} },        class: highway | major | link | minor | other
@@ -134,7 +133,8 @@ function applyLook(style, theme, { contours }) {
   // Fonts: every label uses the theme's own family.
   if (theme.fonts) {
     const swap = Object.fromEntries(Object.keys(FONTS).map((k) => [FONTS[k], theme.fonts[k]]));
-    ls = ls.map((l) => (l.type === 'symbol' && l.layout ? { ...l, layout: deep(l.layout, (v) => swap[v] ?? v) } : l));
+    // Route shields keep the shared sign lettering on every theme.
+    ls = ls.map((l) => (l.type === 'symbol' && l.layout && l.id !== 'roads_shields' ? { ...l, layout: deep(l.layout, (v) => swap[v] ?? v) } : l));
   }
   if (look.roads) ls = ls.map((l) => restyleRoad(l, look.roads));
   if (look.rivers) ls = ls.map((l) => (/^water_(stream|river)$/.test(l.id) ? { ...l, paint: { ...l.paint, 'line-color': look.rivers } } : l));
@@ -145,7 +145,6 @@ function applyLook(style, theme, { contours }) {
       'hillshade-shadow-color': h.shadow ?? l.paint['hillshade-shadow-color'], 'hillshade-accent-color': h.shadow ?? l.paint['hillshade-accent-color'],
       'hillshade-highlight-color': h.highlight ?? l.paint['hillshade-highlight-color'] } }));
   }
-  if (look.noShields) ls = ls.filter((l) => l.id !== 'roads_shields');
   // Done with opacity, not minzoom: when the map swaps styles it does not take a layer's minzoom away again, and Day
   // would then lose its zoomed-out buildings after a visit to this theme.
   if (look.buildingsFrom) ls = ls.map((l) => (l.id === 'buildings' ? { ...l, paint: { ...l.paint, 'fill-opacity': ['step', ['zoom'], 0, look.buildingsFrom, l.paint['fill-opacity'] ?? 1] } } : l));

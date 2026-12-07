@@ -2,7 +2,7 @@
   "id": "newspaper",
   "name": "Newspaper",
   "bestFor": "Print, posters, storytelling",
-  "about": "One ink on newsprint: ruled built-up areas, level water hatching with waterlines, dotted parks, thin double-line roads, serif labels.",
+  "about": "One ink (and real route shields) on newsprint: ruled built-up areas, level water hatching with waterlines, dotted parks, thin double-line roads, serif labels.",
   "dark": false,
   "effects": {
     "noPois": true
@@ -14,7 +14,6 @@
     "italic": "Newsreader Italic"
   },
   "look": {
-    "noShields": true,
     "buildingsFrom": 15,
     "roads": {
       "edge": {

@@ -46,9 +46,34 @@ two waterlines `#5f584d` 0.55 px, 4 px and 8 px off the coast; labels in Newsrea
 **Water names** in Grayscale and Topo are quiet on purpose: they need contrast 3 or better against the water
 (the figure for large text), not 4.5. All other labels keep 4.5.
 
+## Revision 2 (7 December 2026, asked for by the owner): real route shields
+
+Route numbers sit on real shield shapes, not grey boxes, and not removed. A reader should tell an Interstate from a
+US route from a state route at a glance, on screen and on paper.
+
+- **Shapes and colours follow the MUTCD** (the federal sign manual):
+  Interstate M1-1 (red band over blue, white number); US route M1-4 (black number on a white shield);
+  state route M1-5 (black number on a white circle, an oval for three digits or more), or the state's own shield
+  where the map data names the state; county route M1-6 (yellow number on a blue pentagon).
+  Business Interstates use the green M1-2 form.
+- **Our own drawings.** Each shield is an SVG we drew from the MUTCD description. No third-party shield sprites.
+- **One shared set** in Day, Grayscale, Topo and Newspaper, so all themes match. Signs keep their real colours on
+  every theme: they are the one exception to rule 10.
+- **Crisp at print size.** The shapes are vector paths. On the map they are drawn at 4 times screen size.
+  `shieldSvg()` gives the same shape as an SVG for legends and reports.
+- **State shields in this build:** California's green spade; a white rectangle for the states whose own marker is
+  a plain rectangle (Texas, Illinois, Indiana, Massachusetts, Maine, Connecticut). Every other state gets the generic
+  M1-5 circle. More states can be added one drawing at a time. State names are left off: they cannot be read at map size.
+- **Routes the data does not classify** (parkways, turnpikes, anything outside the US) get a plain white rounded sign.
+- **Speed.** Shields are drawn in the browser the first time a map needs one; nothing is downloaded. If per-state
+  shields slow the first view noticeably, fall back to the generic M1-5 shield (`stateShields: false`). The report
+  gives the timing with and without.
+- **Day changes in this one way.** Rule 1 now reads: Day is unchanged except for the shared route shields.
+  The four apps stay on package 1.0.0 and do not change.
+
 ## Rules
 
-1. **Day does not change.** The Day style a theme build produces must be identical to today's Day style. A test proves it.
+1. **Day does not change**, except for the shared route shields (revision 2). The Day style a theme build produces must be identical to the Day skin's style. A test proves it.
 2. **One file per theme.** `src/themes/<id>.json`. It holds every colour, the fonts, and a small `look` block
    for what colours alone cannot do (road edges and widths, patterns, capitals, contours). A new theme is a new file, not new code.
 3. **Same tiles.** No new map data. Topo reads the terrain we already have.
@@ -59,9 +84,9 @@ two waterlines `#5f584d` 0.55 px, 4 px and 8 px off the coast; labels in Newsrea
    no overlapping labels, at most 3 font families.
 7. **Planning follows classic cartography rules:** a quiet base, roads ranked by width and not by colour, few colours,
    detail only at the zooms that need it (no shop icons; small streets and buildings only when zoomed in).
-8. **Newspaper is our own design.** No Esri style files, fonts, icons or name. Fonts are open-licence (OFL).
+8. **Newspaper is our own design.** No Esri style files, fonts, icons or name. It shows the shared colour shields (revision 2). Fonts are open-licence (OFL).
 9. **The four apps do not change.** They stay on Day and on package 1.0.0.
-10. **The base stays quiet under data.** No saturated hues in any base map but Day's. A test measures it.
+10. **The base stays quiet under data.** No saturated hues in any base map but Day's. A test measures it. Route shields are the exception: signs keep their real colours.
 
 ## Out of scope
 
@@ -89,6 +114,7 @@ two waterlines `#5f584d` 0.55 px, 4 px and 8 px off the coast; labels in Newsrea
 6. Hatching and dots appear only from close zoom.
 7. In a browser: the picker shows five themes with tags (no Pop); picking each one draws it with no errors; Day's saved pictures still match.
 8. The existing unit tests and the Day browser tests still pass.
+10. Shields: each kind of route gets its own shape; the shapes are our own SVGs; all four themes use the same set; state shields can be switched off.
 9. No base-map colour of Grayscale, Planning, Newspaper or Topo is a saturated hue; Topo has no red or pink.
 
 ## Deliverables

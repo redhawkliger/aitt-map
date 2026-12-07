@@ -11,6 +11,7 @@ export { addDataLayer, removeDataLayer, setLayerVisible, setLayerOpacity, setLay
   LayerExistsError } from './layers/registry.js';
 export { THEMES, themeStyle, useTheme, checkTheme, themeTokens } from './style/theme.js';
 export { mountThemePicker } from './themes/picker.js';
+export { shieldSvg, shieldKind, shieldStats, SHIELD_KINDS } from './style/shields.js';
 export { contourTiles } from './terrain/contours.js';
 export { mountLayerPanel } from './layers/panel.js';
 export { pointsLayer, linesLayer, onFeatureClick, RAMP } from './layers/overlays.js';

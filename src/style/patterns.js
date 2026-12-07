@@ -4,6 +4,8 @@
  * makes it the first time it is missing (installPatterns). The background is see-through: the fill colour under
  * the pattern is the paper.
  */
+import { shieldImage, shieldName, SHIELD_KINDS } from './shields.js';
+
 export const PATTERN_KINDS = ['hatch', 'rule45', 'dots'];
 const DIAGONAL = 8.5; // a 45-degree line every 6 px, measured across the lines, repeats every 6 x 1.414 px
 const RATIO = 2; // drawn at twice the size, so lines stay crisp on sharp screens
@@ -36,12 +38,19 @@ export function patternImage(name) {
   return { width: n, height: n, data, pixelRatio: RATIO };
 }
 
-/** Make our patterns whenever the style asks for one the map does not have yet. Other missing images are left alone. */
+/** Make our patterns and route shields whenever the style asks for one the map does not have yet. Other missing images are left alone. */
 export function installPatterns(map) {
+  const drawn = new Map(); // each image is drawn once, however often the map asks
   const make = (id) => {
-    const img = patternImage(id);
-    if (img && !map.hasImage(id)) map.addImage(id, { width: img.width, height: img.height, data: img.data }, { pixelRatio: img.pixelRatio });
+    if (map.hasImage(id)) return;
+    if (!drawn.has(id)) drawn.set(id, patternImage(id) ?? shieldImage(id));
+    const img = drawn.get(id);
+    if (img) map.addImage(id, { width: img.width, height: img.height, data: img.data }, { pixelRatio: img.pixelRatio });
   };
+  // The 24 route shields are drawn up front (about 3 ms in all), so no tile has to wait for one while it is laid out.
+  const shields = () => { try { for (const kind of SHIELD_KINDS) for (const size of ['a', 'b', 'c']) make(shieldName(kind, size)); } catch { /* style not ready yet: the next event tries again */ } };
+  map.on('styledata', shields);
+  shields();
   // MapLibre 6 asks a resolver first; older versions only fire the event.
   if (typeof map.setMissingStyleImageResolver === 'function') map.setMissingStyleImageResolver(make);
   else map.on('styleimagemissing', (e) => make(e.id));

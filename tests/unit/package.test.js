@@ -15,7 +15,9 @@ const V1 = ['ATTRIBUTION', 'BROWSER_LIMIT', 'DEFAULT_CENTER', 'DEFAULT_ZOOM', 'F
   'setLayerData', 'setLayerFade', 'setLayerOpacity', 'setLayerVisible', 'skinStyle', 'standInStyle', 'startMeasure', 'tileAt', 'tileBounds',
   'trafficLayer', 'useBasemap', 'useSkin', 'warmPieces',
   // added in 1.1 (themes)
-  'THEMES', 'themeStyle', 'useTheme', 'checkTheme', 'themeTokens', 'mountThemePicker', 'contourTiles', 'setBasemapStyle'];
+  'THEMES', 'themeStyle', 'useTheme', 'checkTheme', 'themeTokens', 'mountThemePicker', 'contourTiles', 'setBasemapStyle',
+  // added with the route shields
+  'shieldSvg', 'shieldKind', 'shieldStats', 'SHIELD_KINDS'];
 
 describe('the shared package, version 1', () => {
   it('exports exactly the public functions of version 1', () => {

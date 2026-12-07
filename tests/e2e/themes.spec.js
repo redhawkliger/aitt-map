@@ -54,3 +54,54 @@ test('?theme= opens a theme directly; an unknown name shows Day', async ({ page 
   await ready(page);
   expect(await page.evaluate(() => window.__map.getStyle().name)).toBe('aitt-day');
 });
+
+// Route shields (docs/themes-prd.md, revision 2): real shapes, one shared set, drawn in the browser.
+const SAN_JOSE = '/demo/?basemap=/data/us/pieces.json&photon=off#11.3/37.325/-121.93';
+test('route numbers sit on real shields, the same set on every theme', async ({ page }) => {
+  test.slow();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || /could not be loaded/i.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const seen = {};
+  for (const id of ['day', 'grayscale', 'topo', 'newspaper']) {
+    await page.goto('about:blank');
+    await page.goto(SAN_JOSE.replace('#', `&theme=${id}#`));
+    await ready(page);
+    seen[id] = await page.evaluate(() => {
+      const map = window.__map;
+      const layer = map.getLayer('roads_shields');
+      const drawn = map.queryRenderedFeatures({ layers: ['roads_shields'] });
+      return { networks: [...new Set(drawn.map((f) => f.properties.network))].sort(),
+        has: ['aitt-shield/i/b', 'aitt-shield/us/b', 'aitt-shield/ca/a', 'aitt-shield/county/a'].map((n) => map.hasImage(n)),
+        old: ['generic_shield-2char', 'US:I-3char'].some((n) => JSON.stringify(layer.getLayoutProperty('icon-image')).includes(n)),
+        font: layer.getLayoutProperty('text-font'), stats: { ...window.__shieldStats } };
+    });
+    expect(seen[id].networks, id).toEqual(['US:CA', 'US:CA:CR', 'US:I', 'US:US']);
+    expect(seen[id].has, id).toEqual([true, true, true, true]);
+    expect(seen[id].old, id).toBe(false);
+    expect(seen[id].font, id).toEqual(['Overpass SemiBold']);
+    expect(seen[id].stats.count, id).toBe(24); // all drawn up front
+    expect(seen[id].stats.ms, `${id}: drawing the shields is quick`).toBeLessThan(100);
+  }
+  // the drawn Interstate shield really is red over blue, with a see-through corner
+  const px = await page.evaluate(() => {
+    const img = window.__map.style.getImage('aitt-shield/i/b').data;
+    const at = (x, y) => [...img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)];
+    return { w: img.width, h: img.height, red: at(62, 20), blue: at(62, 60), corner: at(1, 94) };
+  });
+  expect([px.w, px.h]).toEqual([124, 96]); // 31 x 24 px, drawn at four times the size
+  expect(px.red[0]).toBeGreaterThan(150); expect(px.red[2]).toBeLessThan(80);
+  expect(px.blue[2]).toBeGreaterThan(110); expect(px.blue[0]).toBeLessThan(40);
+  expect(px.corner[3]).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('state shields can be switched off: California falls back to the generic state circle', async ({ page }) => {
+  await page.goto(SAN_JOSE.replace('#', '&stateShields=0#'));
+  await ready(page);
+  // every shield is drawn up front, so the check is on the rule the map uses to choose one
+  const rule = await page.evaluate(() => JSON.stringify(window.__map.getLayer('roads_shields').getLayoutProperty('icon-image')));
+  expect(rule).toContain('"circle"');
+  expect(rule).not.toContain('"ca"');
+  expect(rule).not.toContain('"box"');
+});

@@ -47,7 +47,8 @@ describe('map themes (docs/themes-prd.md)', () => {
     }
   });
   const chroma = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v); };
-  const hexes = (s) => JSON.stringify([s.layers.map((l) => [l.paint, l.layout]), s.sky ?? null]).match(/#[0-9a-f]{6}/gi);
+  // route shields are signs and keep their real colours on every theme (PRD, revision 2): they are not base-map colours
+  const hexes = (s) => JSON.stringify([s.layers.filter((l) => l.id !== 'roads_shields').map((l) => [l.paint, l.layout]), s.sky ?? null]).match(/#[0-9a-f]{6}/gi);
   it('test 9: the base stays quiet under data: no saturated hue in any base map but Day\'s', () => {
     for (const t of others) {
       const all = hexes(themeStyle(t, WITH_GROUND));
@@ -95,7 +96,7 @@ describe('map themes (docs/themes-prd.md)', () => {
   it('tests 5 and 6: Newspaper is one ink on newsprint, serif, capitals, and hatches only when zoomed in', () => {
     const s = themeStyle('newspaper', OPTS);
     const sat = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b); };
-    for (const h of JSON.stringify(s.layers).match(/#[0-9a-f]{6}/gi)) expect(sat(h), h).toBeLessThanOrEqual(30); // ink, greys and paper tones only
+    for (const h of hexes(s)) expect(sat(h), h).toBeLessThanOrEqual(30); // ink, greys and paper tones only
     const patterns = s.layers.filter((l) => l.paint?.['fill-pattern']);
     expect(patterns.map((l) => [l.id, l.paint['fill-pattern']]).sort()).toEqual([['buildings_pattern', 'aitt-pat/rule45/BDB5A6'], ['landuse_built_pattern', 'aitt-pat/rule45/BDB5A6'], ['landuse_park_pattern', 'aitt-pat/dots/1A1A1A'], ['water_pattern', 'aitt-pat/hatch/B9B09E']]);
     expect(s.layers.find((l) => l.id === 'water_shore').paint).toEqual({ 'line-color': '#1A1A1A', 'line-width': 1 });
@@ -104,8 +105,8 @@ describe('map themes (docs/themes-prd.md)', () => {
     expect(s.layers.find((l) => l.id === 'earth').paint['fill-color']).toBe('#F4EFE3');
     for (const l of patterns) expect(l.minzoom).toBeGreaterThanOrEqual(11);
     expect(s.layers.find((l) => l.id === 'places_locality').layout['text-transform']).toBe('uppercase');
-    expect(JSON.stringify(s.layers.filter((l) => l.type === 'symbol').map((l) => l.layout['text-font']))).not.toContain('Overpass');
-    expect(s.layers.some((l) => l.id === 'roads_shields')).toBe(false);
+    expect(JSON.stringify(s.layers.filter((l) => l.type === 'symbol' && l.id !== 'roads_shields').map((l) => l.layout['text-font']))).not.toContain('Overpass');
+    expect(s.layers.find((l) => l.id === 'roads_shields').layout).toEqual(themeStyle('day', OPTS).layers.find((l) => l.id === 'roads_shields').layout); // the shared shields
     expect(JSON.stringify(s)).not.toMatch(/esri|arcgis/i);
   });
   it('Topo (earth relief): tan contours and light shading from our terrain, no red or pink, and nothing extra without terrain', () => {

@@ -10,7 +10,7 @@ import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
 import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox,
-  THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
+  THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, shieldStats, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
@@ -35,10 +35,11 @@ const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.g
 // the ground heights even without ?terrain=1.
 let theme = useTheme(q.get('theme') ?? 'day');
 window.__theme = theme.id;
+window.__shieldStats = shieldStats; // how many route shields were drawn, and how long it took
 const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);
 const styleOpts = (terrainUrl) => ({ basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
   terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
-  globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d' });
+  globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d', stateShields: q.get('stateShields') !== '0' });
 async function themeStyleFor(t) {
   const wantsGround = t.look?.hillshade || t.look?.contours;
   const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;

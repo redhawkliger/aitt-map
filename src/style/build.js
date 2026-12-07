@@ -16,6 +16,7 @@ const EFFECTS = {
   // Report: a quiet, flat base for study figures; no shop icons.
   report: { dark: false, noPois: true },
 };
+import { shieldLayer } from './shields.js';
 export const FONTS = { regular: 'Overpass Regular', semibold: 'Overpass SemiBold', bold: 'Overpass Bold', italic: 'Overpass Italic' };
 export const MAP_SLOTS = [
   'bg', 'earth', 'water', 'water-label', 'park', 'wood', 'scrub', 'sand', 'school', 'hospital', 'industrial',
@@ -151,7 +152,7 @@ function widerRoads(l) {
  *        hillshade (default on) shades the hills; threeD lifts the ground so a tilted view shows real slopes.
  *        globe: the zoomed-out map is a globe. buildings3d: 3D buildings from zoom 15 in any skin.
  */
-export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false }) {
+export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false, stateShields = true }) {
   // `variant` may also be a skin: one JSON file with every colour and the effects (src/skins/, src/style/skin.js).
   const skin = variant && typeof variant === 'object' ? variant : null;
   if (!skin && !VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
@@ -226,6 +227,8 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
     const at = ls.findIndex((l) => l.id === `${id}_casing_early` || l.id === `${id}_casing` || l.id === id);
     ls.splice(at, 0, glow);
   }
+  // Route numbers sit on the shared shields: the real shape for each kind of route (src/style/shields.js).
+  ls = ls.map((l) => (l.id === 'roads_shields' ? shieldLayer(l, { stateShields, font: FONTS.semibold }) : l));
   // Hill shading: drawn over the land colours and under water, roads and names, so nothing is harder to read.
   if (terrain && terrain.hillshade !== false) {
     const at = ls.findIndex((l) => l.id === 'water');
