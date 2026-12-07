@@ -5,15 +5,19 @@
  *   "fonts":   { "regular", "semibold", "bold", "italic" }   label fonts (glyph folders in public/fonts)
  *   "look": {
  *     "built": "#F4F2ED",                                    colour of built-up areas (homes, shops)
+ *     "builtZoom": [8, 13, 14],                              built-up areas from zoom 8, full to 13, gone by 14
+ *     "buildingEdgeWidth": 0.5,                              width of the line around buildings
+ *     "rivers": "#9DBCCB",                                   colour of river and stream lines
+ *     "waterlines": { "color", "width", "offsets": [4, 8], "minzoom" }   lines inside the water, along the coast
  *     "buildingsFrom": 15,                                   buildings only from this zoom
  *     "noShields": true,                                     no route-number shields (they are coloured pictures)
- *     "hillshade": true,                                     shade the hills when ground heights are given
- *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "round": true,
+ *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
+ *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "edgeFrom": {class: zoom},
  *                "far": {class: {"color", "until"}} },        class: highway | major | link | minor | other
- *     "patterns": [{ "on": "water|park|buildings", "kind": "hatch|dots|halftone", "ink": "#1A1A1A", "minzoom": 11 }],
+ *     "patterns": [{ "on": "water|park|buildings|built", "kind": "hatch|rule45|dots", "ink": "#1A1A1A", "minzoom": 11, "until": 15 }],
  *     "outline": { "water": { "color", "width" } },          a shoreline
  *     "labels": { "placeCaps": true, "haloWidth": 2 },
- *     "contours": { "color", "index", "label" }              contour lines, when the caller passes opts.contours
+ *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
  *   }
  * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
  * six steps from best to worst. Day is the first theme and is built exactly as before.
@@ -26,21 +30,25 @@ import grayscale from '../themes/grayscale.json' with { type: 'json' };
 import planning from '../themes/planning.json' with { type: 'json' };
 import newspaper from '../themes/newspaper.json' with { type: 'json' };
 import topo from '../themes/topo.json' with { type: 'json' };
-import pop from '../themes/pop.json' with { type: 'json' };
 
-/** Day first (the default), then the five other base maps. The Day file itself is not changed: the tag is added here. */
-export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo, pop];
+/** Day first (the default), then the four other base maps. The Day file itself is not changed: the tag is added here. */
+export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo];
 export const ROAD_CLASSES = ['highway', 'major', 'link', 'minor', 'other'];
 /** The accent colour must stand out this much from the theme's land, water and main roads. */
 export const MIN_DATA_CONTRAST = 3;
 const HEX = /^#[0-9a-f]{6}$/i;
 const GREEN_KINDS = ['national_park', 'park', 'cemetery', 'protected_area', 'nature_reserve', 'forest', 'golf_course', 'wood'];
 const BUILT_KINDS = ['residential', 'commercial', 'retail'];
-const PATTERN_ON = { water: 'water', park: 'landuse_park', buildings: 'buildings' };
+const PATTERN_ON = { water: 'water', park: 'landuse_park', buildings: 'buildings', built: 'landuse_built' };
+/** Water names may be quieter than other labels: big italic text, so the large-text figure applies. */
+export const MIN_WATER_CONTRAST = 3;
+/** No base-map colour may be more colourful than this (largest minus smallest of red, green, blue). */
+export const MAX_BASE_CHROMA = 72;
+const WATER_LABEL = /^"(label-water|water-label)" on "water" has contrast ([\d.]+)/;
 
 /** Everything wrong with a theme file, in plain words; an empty list means it is good. */
 export function checkTheme(theme) {
-  const problems = checkSkin(theme);
+  const problems = checkSkin(theme).filter((p) => { const m = WATER_LABEL.exec(p); return !m || Number(m[2]) < MIN_WATER_CONTRAST; });
   if (problems.length) return problems;
   if (typeof theme.bestFor !== 'string' || !theme.bestFor) problems.push('"bestFor" is missing');
   const c = theme.colors;
@@ -53,17 +61,21 @@ export function checkTheme(theme) {
   const colour = (v, what) => { if (v !== undefined && !HEX.test(v)) problems.push(`${what} must look like #1A2B3C`); };
   colour(look.built, 'look.built');
   const roads = look.roads ?? {};
-  for (const part of ['edge', 'edgeWidth', 'width', 'far']) for (const k of Object.keys(roads[part] ?? {})) {
+  for (const part of ['edge', 'edgeWidth', 'width', 'far', 'edgeFrom']) for (const k of Object.keys(roads[part] ?? {})) {
     if (!ROAD_CLASSES.includes(k)) problems.push(`look.roads.${part}: "${k}" is not a road class`);
   }
   for (const [k, v] of Object.entries(roads.edge ?? {})) colour(v, `look.roads.edge.${k}`);
   for (const [k, v] of Object.entries(roads.far ?? {})) colour(v?.color, `look.roads.far.${k}.color`);
   for (const p of look.patterns ?? []) {
-    if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park or buildings`);
+    if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park, buildings or built`);
     if (!PATTERN_KINDS.includes(p.kind)) problems.push(`pattern kind "${p.kind}" is not one of ${PATTERN_KINDS.join(', ')}`);
     colour(p.ink ?? '', 'pattern ink');
     if (!(p.minzoom >= 10)) problems.push('a pattern needs "minzoom" of 10 or more: hatching only when zoomed in');
   }
+  if (PATTERN_ON.built && (look.patterns ?? []).some((p) => p.on === 'built') && !look.built) problems.push('a pattern on "built" needs look.built');
+  colour(look.rivers, 'look.rivers');
+  if (look.waterlines) colour(look.waterlines.color ?? '', 'look.waterlines.color');
+  if (look.hillshade && look.hillshade !== true) for (const k of ['shadow', 'highlight']) colour(look.hillshade[k], `look.hillshade.${k}`);
   for (const k of ['color', 'index', 'label']) if (look.contours) colour(look.contours[k] ?? '', `look.contours.${k}`);
   return problems;
 }
@@ -102,6 +114,8 @@ function restyleRoad(l, roads) {
     if (roads.edge?.[cls]) paint['line-color'] = roads.edge[cls];
     paint['line-width'] = scale(paint['line-width'], roads.edgeWidth?.[cls]);
     paint['line-gap-width'] = scale(paint['line-gap-width'], roads.width?.[cls]);
+    // By opacity, not minzoom: a style swap does not undo a layer's minzoom (see buildingsFrom).
+    if (roads.edgeFrom?.[cls]) paint['line-opacity'] = ['step', ['zoom'], 0, roads.edgeFrom[cls], 1];
   } else {
     paint['line-width'] = scale(paint['line-width'], roads.width?.[cls]);
     const far = roads.far?.[cls];
@@ -123,6 +137,14 @@ function applyLook(style, theme, { contours }) {
     ls = ls.map((l) => (l.type === 'symbol' && l.layout ? { ...l, layout: deep(l.layout, (v) => swap[v] ?? v) } : l));
   }
   if (look.roads) ls = ls.map((l) => restyleRoad(l, look.roads));
+  if (look.rivers) ls = ls.map((l) => (/^water_(stream|river)$/.test(l.id) ? { ...l, paint: { ...l.paint, 'line-color': look.rivers } } : l));
+  if (look.buildingEdgeWidth) ls = ls.map((l) => (l.id === 'buildings_outline' ? { ...l, paint: { ...l.paint, 'line-width': look.buildingEdgeWidth } } : l));
+  if (look.hillshade && look.hillshade !== true) {
+    const h = look.hillshade;
+    ls = ls.map((l) => (l.type !== 'hillshade' ? l : { ...l, paint: { ...l.paint, 'hillshade-exaggeration': h.strength ?? l.paint['hillshade-exaggeration'],
+      'hillshade-shadow-color': h.shadow ?? l.paint['hillshade-shadow-color'], 'hillshade-accent-color': h.shadow ?? l.paint['hillshade-accent-color'],
+      'hillshade-highlight-color': h.highlight ?? l.paint['hillshade-highlight-color'] } }));
+  }
   if (look.noShields) ls = ls.filter((l) => l.id !== 'roads_shields');
   // Done with opacity, not minzoom: when the map swaps styles it does not take a layer's minzoom away again, and Day
   // would then lose its zoomed-out buildings after a visit to this theme.
@@ -133,12 +155,14 @@ function applyLook(style, theme, { contours }) {
       if (l.id !== 'landcover') return l;
       const m = [...l.paint['fill-color']];
       const at = m.indexOf('urban_area');
-      if (at > -1) m[at + 1] = look.built;
+      if (at > -1) m[at + 1] = look.builtZoom ? c.earth : look.built;
       return { ...l, paint: { ...l.paint, 'fill-color': m } };
     });
     const at = ls.findIndex((l) => l.id === 'landuse_park');
     ls.splice(at < 0 ? 2 : at, 0, { id: 'landuse_built', type: 'fill', source: 'basemap', 'source-layer': 'landuse',
-      filter: ['in', 'kind', ...BUILT_KINDS], paint: { 'fill-color': look.built, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 9, 1] } });
+      filter: ['in', 'kind', ...BUILT_KINDS], paint: { 'fill-color': look.built, 'fill-opacity': look.builtZoom
+        ? ['interpolate', ['linear'], ['zoom'], look.builtZoom[0] - 1, 0, look.builtZoom[0], 1, look.builtZoom[1], 1, look.builtZoom[2], 0]
+        : ['interpolate', ['linear'], ['zoom'], 6, 0, 9, 1] } });
   }
   // Patterns sit on top of the flat colour of the same shape, and only from the zoom the theme names.
   for (const p of look.patterns ?? []) {
@@ -147,12 +171,19 @@ function applyLook(style, theme, { contours }) {
     const base = ls[at];
     ls.splice(at + 1, 0, { id: `${base.id}_pattern`, type: 'fill', source: 'basemap', 'source-layer': base['source-layer'], minzoom: Math.max(p.minzoom, base.minzoom ?? 0),
       filter: p.on === 'park' ? ['in', 'kind', ...GREEN_KINDS] : base.filter,
-      paint: { 'fill-pattern': patternName(p.kind, p.ink), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], p.minzoom, 0, p.minzoom + 0.6, 1] } });
+      paint: { 'fill-pattern': patternName(p.kind, p.ink), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], p.minzoom, 0, p.minzoom + 0.6, 1,
+        ...(p.until ? [p.until - 0.6, 1, p.until, 0] : [])] } });
   }
   if (look.outline?.water) {
     const at = ls.findIndex((l) => l.id === 'water');
     ls.splice(at + 1 + (ls[at + 1]?.id === 'water_pattern' ? 1 : 0), 0, { id: 'water_shore', type: 'line', source: 'basemap', 'source-layer': 'water',
       filter: ['==', '$type', 'Polygon'], paint: { 'line-color': look.outline.water.color, 'line-width': look.outline.water.width ?? 1 } });
+  }
+  if (look.waterlines) {
+    const w = look.waterlines;
+    const at = ls.findIndex((l) => l.id === (ls.some((x) => x.id === 'water_shore') ? 'water_shore' : 'water'));
+    ls.splice(at + 1, 0, ...w.offsets.map((off, i) => ({ id: `water_line_${i + 1}`, type: 'line', source: 'basemap', 'source-layer': 'water', minzoom: w.minzoom ?? 11,
+      filter: ['==', '$type', 'Polygon'], paint: { 'line-color': w.color, 'line-width': w.width ?? 0.5, 'line-offset': off } })));
   }
   if (look.labels) {
     ls = ls.map((l) => {
@@ -160,21 +191,22 @@ function applyLook(style, theme, { contours }) {
       const layout = { ...l.layout };
       const paint = { ...l.paint };
       if (look.labels.placeCaps && /^places_/.test(l.id)) Object.assign(layout, { 'text-transform': 'uppercase', 'text-letter-spacing': 0.12 });
-      if (look.labels.haloWidth && paint['text-halo-width'] !== undefined) paint['text-halo-width'] = Math.max(look.labels.haloWidth, paint['text-halo-width']);
+      if (look.labels.haloWidth && paint['text-halo-width'] !== undefined) paint['text-halo-width'] = look.labels.haloWidth;
       return { ...l, layout, paint };
     });
   }
   // Contour lines cut from the ground heights: every line, heavier index lines, and their height in feet.
   if (look.contours && contours) {
     style.sources.contours = { type: 'vector', tiles: [contours], maxzoom: 15 };
-    const line = (id, filter, color, width) => ({ id, type: 'line', source: 'contours', 'source-layer': 'contours', filter,
-      paint: { 'line-color': color, 'line-width': width, 'line-opacity': 0.75 } });
+    const k = look.contours;
+    const line = (id, filter, color, width) => ({ id, type: 'line', source: 'contours', 'source-layer': 'contours', filter, ...(k.from ? { minzoom: k.from } : {}),
+      paint: { 'line-color': color, 'line-width': width, 'line-opacity': k.opacity ?? 0.75 } });
     const at = ls.findIndex((l) => l.id === 'water');
-    ls.splice(at < 0 ? ls.length : at, 0, line('contours', ['!=', ['get', 'level'], 1], look.contours.color, 0.6),
-      line('contours_index', ['==', ['get', 'level'], 1], look.contours.index, 1.2));
+    ls.splice(at < 0 ? ls.length : at, 0, line('contours', ['!=', ['get', 'level'], 1], look.contours.color, k.width ?? 0.6),
+      line('contours_index', ['==', ['get', 'level'], 1], look.contours.index, k.indexWidth ?? 1.2));
     const firstName = ls.findIndex((l) => l.type === 'symbol');
     ls.splice(firstName < 0 ? ls.length : firstName, 0, { id: 'contours_label', type: 'symbol', source: 'contours', 'source-layer': 'contours',
-      filter: ['==', ['get', 'level'], 1], minzoom: 11,
+      filter: ['==', ['get', 'level'], 1], minzoom: k.labelFrom ?? 11,
       layout: { 'symbol-placement': 'line', 'text-field': ['concat', ['number-format', ['get', 'ele'], {}], ' ft'], 'text-font': [theme.fonts?.italic ?? FONTS.italic],
         'text-size': 11, 'symbol-spacing': 420, 'text-max-angle': 25 },
       paint: { 'text-color': look.contours.label, 'text-halo-color': c['label-halo'], 'text-halo-width': 1.4 } });

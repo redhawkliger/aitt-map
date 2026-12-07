@@ -101,6 +101,6 @@ def build(ttf, out_root):
 
 if __name__ == '__main__':
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-    # optional third argument: only the families that start with it (e.g. Nunito), so the others are not rebuilt
+    # optional third argument: only the families that start with it (e.g. Newsreader), so the others are not rebuilt
     for ttf in sorted(src.glob((sys.argv[3] if len(sys.argv) > 3 else '') + '*-*.ttf')):
         build(ttf, dst)

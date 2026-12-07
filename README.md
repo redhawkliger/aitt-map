@@ -221,7 +221,8 @@ A skin is one JSON file: every colour of the map and a few effects. Three ways t
 
 ## Themes
 
-Six base maps on the same tiles: **Day** (the default, unchanged), **Grayscale**, **Planning**, **Newspaper**, **Topo** and **Pop**.
+Five base maps on the same tiles: **Day** (the default, unchanged), **Grayscale**, **Planning**, **Newspaper** and **Topo**.
+The base stays quiet under data: no saturated hues in any base map but Day's.
 Each is one file in `src/themes/` (Day is `src/skins/day.json`). A theme holds every colour, its label fonts, its own data
 colours (`measure` is the accent for dots and lines, `ramp-1` to `ramp-6` the six steps), a "best for" tag, and a small
 `look` block for road edges and widths, patterns, capitals and contour lines. The why and the rules: `docs/themes-prd.md`.
@@ -236,6 +237,6 @@ setBasemapStyle(map, style, 'grayscale');   // swap on a live map; data layers s
 ```
 
 Try them: `http://localhost:5199/demo/?basemap=/data/us/pieces.json`, the **Theme** button at the bottom right
-(`&theme=topo` opens one directly, `&sample=1` adds made-up crash dots). The label fonts are open-licence (OFL): Nunito,
-and "News Serif", which is PT Serif under another name because its licence reserves the name. Contours are cut in the
+(`&theme=topo` opens one directly, `&sample=1` adds made-up crash dots). Newspaper's label font is Newsreader, open-licence (OFL);
+Grayscale and Topo use Overpass. Contours are cut in the
 browser by maplibre-contour (BSD-3-Clause). The apps stay on Day and on package 1.0.0; themes are package 1.1.0.

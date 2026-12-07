@@ -1,98 +1,117 @@
 {
- "id": "topo",
- "name": "Topo",
- "bestFor": "Terrain, trails, the outdoors",
- "about": "A classic survey-map feel: contour lines, green woods, pink built-up areas, red main roads, blue water.",
- "dark": false,
- "effects": {},
- "fonts": {
-  "regular": "News Serif Regular",
-  "semibold": "News Serif Bold",
-  "bold": "News Serif Bold",
-  "italic": "News Serif Italic"
- },
- "look": {
-  "built": "#F2D2CC",
-  "hillshade": true,
-  "roads": {
-   "edge": {
-    "highway": "#8E2B20",
-    "major": "#B03A2E",
-    "link": "#B03A2E",
-    "minor": "#A89F8E",
-    "other": "#B9B09E"
-   }
+  "id": "topo",
+  "name": "Topo",
+  "bestFor": "Terrain, trails, the outdoors",
+  "about": "Earth relief: tan contour lines and light hill shading, soft green woods, grey-blue water, sand freeways. No red, no pink.",
+  "dark": false,
+  "effects": {
+    "noPois": true
   },
-  "outline": {
-   "water": {
-    "color": "#2D6F9E",
-    "width": 0.8
-   }
+  "fonts": {
+    "regular": "Overpass SemiBold",
+    "semibold": "Overpass SemiBold",
+    "bold": "Overpass SemiBold",
+    "italic": "Overpass Italic"
   },
-  "contours": {
-   "color": "#B5835A",
-   "index": "#8A5A36",
-   "label": "#6E4426"
+  "look": {
+    "built": "#EBE6DA",
+    "hillshade": {
+      "strength": 0.15,
+      "shadow": "#6B5B4A",
+      "highlight": "#FFFFFF"
+    },
+    "roads": {
+      "edge": {
+        "highway": "#7D6B55",
+        "major": "#A89A85",
+        "link": "#A89A85",
+        "minor": "#D8CFBF",
+        "other": "#D8CFBF"
+      },
+      "edgeFrom": {
+        "minor": 13,
+        "other": 13
+      }
+    },
+    "outline": {
+      "water": {
+        "color": "#7F9FB0",
+        "width": 0.7
+      }
+    },
+    "rivers": "#9DBCCB",
+    "contours": {
+      "color": "#C4A888",
+      "index": "#B08F6C",
+      "label": "#7A5C3E",
+      "width": 0.5,
+      "indexWidth": 1,
+      "from": 11,
+      "labelFrom": 12,
+      "opacity": 1
+    },
+    "labels": {
+      "haloWidth": 1.5
+    }
+  },
+  "colors": {
+    "bg": "#F4F1E8",
+    "earth": "#F4F1E8",
+    "water": "#C9DBE3",
+    "water-label": "#4F7A90",
+    "park": "#E3EAD6",
+    "wood": "#DFE7D2",
+    "scrub": "#E8ECDC",
+    "sand": "#EFEADB",
+    "school": "#EEE9DD",
+    "hospital": "#EEE9DD",
+    "industrial": "#E9E4D8",
+    "pedestrian": "#F2EFE6",
+    "aerodrome": "#E9E4D8",
+    "runway": "#DCD5C6",
+    "pier": "#E4DED0",
+    "building": "#E3DCCD",
+    "building-3d": "#E3DCCD",
+    "casing": "#A89A85",
+    "tunnel": "#EFEBE0",
+    "road-other": "#FFFFFF",
+    "road-minor": "#FFFFFF",
+    "road-link": "#FBF8F1",
+    "road-major": "#FBF8F1",
+    "road-highway": "#ECDCBC",
+    "rail": "#8A7F70",
+    "boundary": "#8A7F70",
+    "label-road": "#4A3F35",
+    "label-road-major": "#4A3F35",
+    "label-place": "#4A3F35",
+    "label-place-major": "#4A3F35",
+    "label-halo": "#F4F1E8",
+    "label-water": "#4F7A90",
+    "poi": "#4A3F35",
+    "poi-green": "#4A3F35",
+    "poi-blue": "#4A3F35",
+    "building-3d-top": "#CFC6B4",
+    "glow": "#ECDCBC",
+    "sky": "#E6EBEC",
+    "haze": "#F4F1E8",
+    "light": "#FFFFFF",
+    "measure": "#4A0F78",
+    "building-line": "#CFC6B4",
+    "tc-signal": "#2B333B",
+    "tc-lamp-red": "#E5352B",
+    "tc-lamp-amber": "#F0A020",
+    "tc-lamp-green": "#13B67A",
+    "tc-stop": "#C4261B",
+    "tc-white": "#FFFFFF",
+    "tc-crossing": "#F4F1E8",
+    "tc-bike": "#2E9B62",
+    "tc-bus": "#1F5FAD",
+    "tc-label": "#4A3F35",
+    "ramp-1": "#3B9AB2",
+    "ramp-2": "#2F6FAE",
+    "ramp-3": "#4B4BA8",
+    "ramp-4": "#6A1B9A",
+    "ramp-5": "#8E1672",
+    "ramp-6": "#4A0D3A"
   }
- },
- "colors": {
-  "bg": "#F6F1DF",
-  "earth": "#F6F1DF",
-  "water": "#A9D6EA",
-  "water-label": "#1B5580",
-  "park": "#C6E2B0",
-  "wood": "#B5D99C",
-  "scrub": "#DCE8C0",
-  "sand": "#F0E6C4",
-  "school": "#EFE3D3",
-  "hospital": "#F3DAD6",
-  "industrial": "#E6DCD0",
-  "pedestrian": "#F3EEDD",
-  "aerodrome": "#E9E2D0",
-  "runway": "#D5CDB9",
-  "pier": "#E2DAC6",
-  "building": "#DDBDB3",
-  "building-3d": "#DDBDB3",
-  "casing": "#A89F8E",
-  "tunnel": "#EDE6D2",
-  "road-other": "#FFFFFF",
-  "road-minor": "#FFFFFF",
-  "road-link": "#F2A08E",
-  "road-major": "#FFF7EF",
-  "road-highway": "#E74C3C",
-  "rail": "#4A4A4A",
-  "boundary": "#6B6B6B",
-  "label-road": "#4A3B3B",
-  "label-road-major": "#3B2F2F",
-  "label-place": "#3B2F2F",
-  "label-place-major": "#201818",
-  "label-halo": "#FBF8EC",
-  "label-water": "#1B5580",
-  "poi": "#5A4636",
-  "poi-green": "#2F6B3A",
-  "poi-blue": "#1B5580",
-  "building-3d-top": "#B08880",
-  "glow": "#E74C3C",
-  "sky": "#DCEAF2",
-  "haze": "#F6F1DF",
-  "light": "#FFFFFF",
-  "measure": "#4A0F78",
-  "building-line": "#B08880",
-  "tc-signal": "#2B333B",
-  "tc-lamp-red": "#E5352B",
-  "tc-lamp-amber": "#F0A020",
-  "tc-lamp-green": "#13B67A",
-  "tc-stop": "#C4261B",
-  "tc-white": "#FFFFFF",
-  "tc-crossing": "#F6F1DF",
-  "tc-bike": "#2E9B62",
-  "tc-bus": "#1F5FAD",
-  "tc-label": "#4A3B3B",
-  "ramp-1": "#3B9AB2",
-  "ramp-2": "#2F6FAE",
-  "ramp-3": "#4B4BA8",
-  "ramp-4": "#6A1B9A",
-  "ramp-5": "#8E1672",
-  "ramp-6": "#4A0D3A"
- }
 }

@@ -1,28 +1,50 @@
 # Map themes: short PRD
 
-Date: 6 December 2026. Owner review: 7 December 2026. Branch: `themes` (local only).
+Date: 6 December 2026. Revised 7 December 2026 after the owner's review (see "Revision 1"). Branch: `themes` (local only).
 
 ## Why
 
 Day is a good everyday map. Some jobs need a different base map: a grey one so crash dots stand out, a
-quiet one for report figures, an ink one for print, a survey-style one for terrain, a bright one for
-younger users. Today the package has one look (Day) and "skins" that only swap colours.
+quiet one for report figures, an ink one for print, an earth-toned one for terrain. Today the package has one look (Day) and "skins" that only swap colours.
 
 ## What we are building
 
-Five new base-map **themes**, next to Day, all drawn from the same map tiles. A theme picker on the demo
+Four new base-map **themes**, next to Day, all drawn from the same map tiles. A theme picker on the demo
 page (`localhost:5199/demo`). Day stays exactly as it is and stays the default.
 
 | # | Theme | Best for | The look |
 |---|---|---|---|
 | 0 | Day | Everyday professional work | Unchanged |
-| 1 | Grayscale | Crash and data analysis | All greys. White roads with grey edges. Data colour is the only colour. |
-| 2 | Planning | Plans, reports, presentations | White land, warm built areas `#f4f2ed`, pale water `#d6e7ef`, parks `#dcebd2`. Roads all white, ranked by width, thin warm-grey edges. Dark grey labels, white halo. |
-| 3 | Newspaper | Print, posters, storytelling | One black ink on newsprint `#f4efe3`. Hatched water, dotted parks, double-line roads, halftone buildings. Serif labels, place names in capitals. Hatching only at close zoom. |
-| 4 | Topo | Terrain, trails, the outdoors | Classic survey-map feel. Contour lines from our own terrain. Green woods, pink built-up areas, red main roads, blue water. |
-| 5 | Pop | Younger users, fun exploring | Bright but clean. Turquoise water, candy-green parks, coral and pink roads, rounded bold labels. |
+| 1 | Grayscale (soft relief gray) | Crash and data analysis | Soft greys. White roads; only arterials and freeways get a grey edge. Built-up tint from zoom 8, gone by 14. Data colour is the only colour. |
+| 2 | Planning | Plans, reports, presentations | Unchanged in revision 1. White land, warm built areas `#f4f2ed`, pale water `#d6e7ef`, parks `#dcebd2`. Roads all white, ranked by width. |
+| 3 | Newspaper (ruled lines) | Print, posters, storytelling | One ink on newsprint `#f4efe3`. Built-up areas in 45-degree ruled lines, pale level water hatching with two waterlines along the coast, dotted parks, thin double-line roads. Newsreader labels, place names in capitals. |
+| 4 | Topo (earth relief) | Terrain, trails, the outdoors | Earth tones, no red or pink. Tan contour lines and light hill shading from our own terrain. Soft green woods, grey-blue water, sand freeways with brown edges. |
 
-Visual reference: the owner's sketch "Six map themes, one city".
+Visual reference: the owner's sketch "Six map themes, one city", and the revision notes below.
+
+## Revision 1 (7 December 2026, approved by the owner)
+
+Day and Planning do not change. **Pop is removed.** New rule 10: the base stays quiet under data, with no saturated hues.
+
+**Grayscale (soft relief gray).** Ground `#f2f2f1`. Built-up `#e9e9e8` from zoom 8 to 13, gone by 14. Water `#d6dfe5`,
+water names `#667985` italic. Parks `#e1e8df`. Buildings `#e3e3e1` with a 0.5 px edge `#d6d6d3`, from zoom 15.
+Roads white: local streets have no edge, arterial edge `#c9c9c6`, freeway edge `#a9a9a5`, widths as Day.
+Labels Overpass 600 `#5a5b59`, white halo 1.5 px. No Esri files, fonts or values.
+
+**Topo (earth relief).** No red, no pink. Ground `#f4f1e8`, built-up `#ebe6da`, woods `#dfe7d2`. Water `#c9dbe3`,
+shore `#7f9fb0` 0.7 px, rivers `#9dbccb`, water names `#4f7a90` italic. Contours `#c4a888` 0.5 px from zoom 11;
+every fifth `#b08f6c` 1 px, labelled from zoom 12. Light hill shading (about 15%, shadow `#6b5b4a`, white highlight,
+light from the north-west) from the Mapterhorn terrain; skipped, and said so, when no terrain files are local.
+Local streets white with edge `#d8cfbf` from zoom 13. Arterial fill `#fbf8f1`, edge `#a89a85`. Freeway fill `#ecdcbc`,
+edge `#7d6b55`. Labels Overpass 600 `#4a3f35`, halo `#f4f1e8`.
+
+**Newspaper (ruled lines).** Same look and the same `#f4efe3` paper. Changes only: the built-up fill is 45-degree ruled
+lines `#bdb5a6`, 0.45 px, 6 px apart (it replaces the dot screen); road edges about half as thick (arterial about
+0.4 px a side, freeway about 0.55 px); coastline 1 px; water is pale level hatching `#b9b09e`, 0.4 px every 6 px, plus
+two waterlines `#5f584d` 0.55 px, 4 px and 8 px off the coast; labels in Newsreader (OFL).
+
+**Water names** in Grayscale and Topo are quiet on purpose: they need contrast 3 or better against the water
+(the figure for large text), not 4.5. All other labels keep 4.5.
 
 ## Rules
 
@@ -39,6 +61,7 @@ Visual reference: the owner's sketch "Six map themes, one city".
    detail only at the zooms that need it (no shop icons; small streets and buildings only when zoomed in).
 8. **Newspaper is our own design.** No Esri style files, fonts, icons or name. Fonts are open-licence (OFL).
 9. **The four apps do not change.** They stay on Day and on package 1.0.0.
+10. **The base stays quiet under data.** No saturated hues in any base map but Day's. A test measures it.
 
 ## Out of scope
 
@@ -50,10 +73,10 @@ Visual reference: the owner's sketch "Six map themes, one city".
 ## How it works (short)
 
 - `themeStyle(id, opts)` builds a MapLibre style for a theme. It reuses the Day builder, then applies the theme's `look`.
-- Patterns (hatch, dots, halftone) are small images drawn in the browser from the theme's own two colours. No image files.
+- Patterns (level hatch, 45-degree ruled lines, dots) are small images drawn in the browser from the theme's own two colours. No image files.
 - Contours are cut in the browser from our terrain tiles (open-source code). No contour files to build or host.
-- Serif and rounded label fonts are open-licence fonts, converted to map glyph files and kept in `public/fonts`.
-- The demo picker lists the six themes with their "best for" tags and switches without reloading. `?theme=<id>` opens one directly.
+- The serif label font (Newsreader) is an open-licence font, converted to map glyph files and kept in `public/fonts`.
+- The demo picker lists the five themes with their "best for" tags and switches without reloading. `?theme=<id>` opens one directly.
 - The demo can show sample crash dots, so data can be judged on each theme.
 
 ## Tests (done means all pass)
@@ -64,11 +87,12 @@ Visual reference: the owner's sketch "Six map themes, one city".
 4. Each theme's accent colour has contrast 3 or better against that theme's land, water and main road colours.
 5. Newspaper uses no colour but its ink and paper greys for the base map (data colours excepted).
 6. Hatching and dots appear only from close zoom.
-7. In a browser: the picker shows six themes with tags; picking each one draws it with no errors; Day's saved pictures still match.
+7. In a browser: the picker shows five themes with tags (no Pop); picking each one draws it with no errors; Day's saved pictures still match.
 8. The existing unit tests and the Day browser tests still pass.
+9. No base-map colour of Grayscale, Planning, Newspaper or Topo is a saturated hue; Topo has no red or pink.
 
 ## Deliverables
 
 - This PRD.
-- Five theme files, the theme builder, the picker, the demo wiring, tests.
+- Four theme files, the theme builder, the picker, the demo wiring, tests.
 - `data\aitt-map\report-themes.md` with a screenshot of each theme.

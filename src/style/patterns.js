@@ -1,20 +1,21 @@
 /**
- * Fill patterns for themes (hatched water, dotted parks, halftone buildings): small images drawn here from one ink
+ * Fill patterns for themes (hatched water, ruled built-up areas, dotted parks): small images drawn here from one ink
  * colour, so a theme needs no image files. A style asks for one by name, "aitt-pat/<kind>/<RRGGBB>", and the map
  * makes it the first time it is missing (installPatterns). The background is see-through: the fill colour under
  * the pattern is the paper.
  */
-export const PATTERN_KINDS = ['hatch', 'dots', 'halftone'];
+export const PATTERN_KINDS = ['hatch', 'rule45', 'dots'];
+const DIAGONAL = 8.5; // a 45-degree line every 6 px, measured across the lines, repeats every 6 x 1.414 px
 const RATIO = 2; // drawn at twice the size, so lines stay crisp on sharp screens
 
 /** How much ink (0..1) the pattern puts at a point, in a tile of `size` px that repeats. */
 const INK = {
-  // thin level lines, as in engraved water
-  hatch: { size: 6, at: (x, y) => 0.5 + 0.38 - Math.abs(y - 3) },
+  // pale level lines 0.4 px thick, every 6 px, as in engraved water
+  hatch: { size: 6, at: (x, y) => 0.5 + 0.2 - Math.abs(y - 3) },
+  // ruled lines at 45 degrees, 0.45 px thick, 6 px apart
+  rule45: { size: DIAGONAL, at: (x, y) => { const d = (x + y) % DIAGONAL; return 0.5 + 0.225 - Math.min(d, DIAGONAL - d) / Math.SQRT2; } },
   // two staggered dots: stippled parkland
   dots: { size: 8, at: (x, y) => Math.max(0.5 + 0.85 - Math.hypot(x - 2, y - 2), 0.5 + 0.85 - Math.hypot(x - 6, y - 6)) },
-  // a fine even screen of small dots: reads as grey
-  halftone: { size: 4, at: (x, y) => 0.5 + 0.55 - Math.hypot(x - 2, y - 2) },
 };
 
 /** The name a style uses for a pattern. */
