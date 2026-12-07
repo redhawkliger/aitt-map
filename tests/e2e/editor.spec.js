@@ -19,6 +19,7 @@ async function saveFile(page) {
 }
 
 test('a skin made in the editor saves as one file that passes the same checks as the default', async ({ page }) => {
+  test.slow(); // runs beside the heavy import tests; the pages load slowly then
   await page.goto(EDITOR);
   await idle(page);
   await expect(status(page)).toHaveText('Passes every check. Ready to save.');
