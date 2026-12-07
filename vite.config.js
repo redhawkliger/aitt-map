@@ -13,6 +13,9 @@ function serveData() {
   const handler = (req, res, next) => {
     const raw = (req.url ?? '').split('?')[0];
     if (!raw.startsWith('/data/')) return next();
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204; res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Range'); return res.end();
+    }
     let url;
     try { url = decodeURIComponent(raw); } catch { res.statusCode = 400; return res.end(); }
     const file = normalize(join(ROOT, url));
@@ -21,6 +24,9 @@ function serveData() {
     // pipeline closes the file when the browser cancels a request (PMTiles cancels many while panning).
     const send = (stream) => pipeline(stream, res, () => {});
     const size = statSync(file).size;
+    // The apps' own dev servers (other ports on this computer) read the same map data while they are tested.
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length, ETag');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Type', 'application/octet-stream');
     const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
@@ -61,6 +67,6 @@ export default defineConfig({
   plugins: [serveData(), previewHeaders()],
   // data/ holds hundreds of thousands of large files; watching it for edits freezes the dev server.
   server: { watch: { ignored: ['**/data/**'] } },
-  build: { rollupOptions: { input: { demo: 'demo/index.html', sim: 'demo/sim.html' } } },
+  build: { rollupOptions: { input: { demo: 'demo/index.html', sim: 'demo/sim.html', editor: 'demo/editor.html' } } },
   test: { include: ['tests/unit/**/*.test.js'] },
 });
