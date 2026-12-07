@@ -189,3 +189,29 @@ addDataLayer(map, { id: 'crashes', name: 'Crashes', group: 'data', source: {...}
 
 How it's hosted for $0 (Cloudflare R2 for the map files, Pages for the demo), with the owner's click-through
 steps: [docs/HOSTING.md](docs/HOSTING.md). `npm run upload` sends the files, `npm run deploy` publishes the demo.
+
+## One package for every app (stage 6 of the US map)
+
+Version 1.0.0. An app has one line for the map in its package.json: `"@aitt/map": "<address of the version>"`.
+Changing that line is all it takes to move to a new map version.
+
+- `import '@aitt/map/style.css'` brings every style the map needs, MapLibre's included.
+- `import { createMap, skinStyle, addDataLayer, maplibregl } from '@aitt/map'`. The package hands out its own MapLibre
+  (for a Marker or a Popup), so an app installs no map engine of its own.
+- `npm run pack:local` writes the package file to data/pkg/. Nothing is published.
+- `npm run app:check -- <app folder>` proves an app uses only the public functions: no reaching inside the package,
+  no second map engine.
+
+## Your own skins (stage 7 of the US map)
+
+A skin is one JSON file: every colour of the map and a few effects. Three ways to make one, one check for all three.
+
+- **Skin editor**: `npm run dev`, then open /demo/editor.html. Colour pickers, two sliders for the whole map, and
+  "Save skin file". The checks run on every change; a skin that fails cannot be saved.
+- **Describe it**: in Claude Code, in this repo, ask for a skin in words ("warm paper, brown ink"). The make-skin skill
+  (.claude/skills/make-skin) writes the file and runs the check. It runs on your Claude plan; no API key, nothing paid.
+- **By hand**: copy src/skins/day.json and change the colours.
+- `npm run skin:check -- my-skin.json` is the check: every colour present, names readable against their halo
+  (4.5 to 1), a valid style, no overlapping label layers, at most three font families.
+- `npm run keys:check -- <folder> ...` looks for paid API keys in the map and the apps.
+- See a skin on the map: /demo/?skin=/path/to/skin.json

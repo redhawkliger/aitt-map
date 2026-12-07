@@ -1,6 +1,8 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { SKINS, checkSkin, useSkin, skinStyle, lintStyle, contrast, MAX_FONT_FAMILIES } from '../../src/style/skin.js';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { skinProblems } from '../../scripts/check-skin.mjs';
 
 const opts = { basemapUrl: 'pmtiles://http://localhost/data/us/pieces.json', glyphs: 'http://localhost/fonts/{fontstack}/{range}.pbf', sprite: 'http://localhost/sprites/v4/light' };
 
@@ -90,4 +92,33 @@ describe('skin checks', () => {
     style.layers.push({ id: 'bad', type: 'symbol', source: 'basemap', layout: { 'text-field': 'x', 'text-allow-overlap': true }, paint: { 'text-color': '#EEEEEE', 'text-halo-color': '#FFFFFF' } });
     expect(lintStyle(style).problems).toEqual(['bad: text-allow-overlap lets labels overlap', 'bad: text #EEEEEE on halo #FFFFFF has contrast 1.16']);
   });
+});
+
+describe('one checker for every skin, whoever made it (npm run skin:check)', () => {
+  const day = SKINS[0];
+  it('passes the default skin, as an object or as the text of a file', () => {
+    expect(skinProblems(day)).toEqual([]);
+    expect(skinProblems(JSON.stringify(day))).toEqual([]);
+  });
+  it('a skin made by hand passes or fails on the same rules', () => {
+    const mine = { id: 'ink', name: 'Ink', dark: false, effects: { noPois: true }, colors: { ...day.colors, water: '#B9D8F3', 'road-highway': '#F2C14E' } };
+    expect(skinProblems(mine)).toEqual([]);
+    expect(skinProblems({ ...mine, colors: { ...mine.colors, 'label-road': '#F0F0F0' } })[0]).toMatch(/contrast/);
+    expect(skinProblems({ ...mine, id: 'Has Spaces' })[0]).toMatch(/"id" must be/);
+    const { water, ...rest } = mine.colors;
+    expect(skinProblems({ ...mine, colors: rest })).toEqual(['colour "water" is missing']);
+  });
+  it('says so when the file is not JSON at all', () => {
+    expect(skinProblems('{{{')[0]).toMatch(/not valid JSON/);
+    expect(skinProblems('[]')).toEqual(['The skin is not a JSON object']);
+  });
+});
+
+describe('skins made by the "describe it" agent (skins/*.json) pass the same checker', () => {
+  const dir = new URL('../../skins/', import.meta.url);
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  it.each(files)('%s', (f) => {
+    expect(skinProblems(readFileSync(new URL(f, dir), 'utf8'))).toEqual([]);
+  });
+  it('there is at least one', () => expect(files.length).toBeGreaterThan(0));
 });

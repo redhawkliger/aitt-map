@@ -32,6 +32,7 @@
     "layer": "node scripts/convert-layer.mjs",
     "skin:check": "node scripts/check-skin.mjs",
     "app:check": "node scripts/check-app.mjs",
+    "keys:check": "node scripts/check-no-paid-keys.mjs",
     "pack:local": "node scripts/pack-local.mjs",
     "upload": "node scripts/upload-r2.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
