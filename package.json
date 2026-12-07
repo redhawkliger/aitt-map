@@ -1,10 +1,14 @@
 {
   "name": "@aitt/map",
-  "version": "0.1.0",
-  "description": "Map kit for AI Transportation Tools: California basemap, Signal Flow style, layers, measure",
+  "version": "1.0.0",
+  "description": "The map for AI Transportation Tools apps: US basemap, search, layers, your own layers, measure, terrain",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./style.css": "./src/theme/index.css",
+    "./theme/*.css": "./src/theme/*.css",
+    "./skins/*.json": "./src/skins/*.json",
+    "./package.json": "./package.json"
   },
   "files": [
     "public/fonts",
@@ -26,6 +30,9 @@
     "test:e2e": "playwright test",
     "traffic": "node scripts/get-traffic.mjs",
     "layer": "node scripts/convert-layer.mjs",
+    "skin:check": "node scripts/check-skin.mjs",
+    "app:check": "node scripts/check-app.mjs",
+    "pack:local": "node scripts/pack-local.mjs",
     "upload": "node scripts/upload-r2.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
   },
