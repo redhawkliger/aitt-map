@@ -116,6 +116,48 @@ First view: `createMap` now reads the pieces list and the index of the piece und
 MapLibre is still starting (`warmPieces`), and the demo page asks for the lists while the code downloads
 (`public/preload-pieces.js`).
 
+## Your own layers (stage 5 of the US map)
+
+Two ways in, by size.
+
+**Small files, under about 20 MB: drop them on the map.** A shapefile (the `.zip`, or its `.shp`, `.dbf` and `.prj`
+picked together) or a GeoJSON file. The browser reads it where it is; nothing is uploaded. A shapefile in a State
+Plane or UTM projection is moved to the right place from its `.prj` file. With no `.prj` file and coordinates that are
+not longitude and latitude, the map asks which projection it is in (every State Plane zone and UTM zone is listed).
+
+```js
+import { mountImport, mountLayerPanel, readLayerFiles, importedLayer, addDataLayer } from '@aitt/map';
+const box = document.createElement('div');
+mountImport(map, box);                         // the "Add a layer" button, and drag and drop onto the map
+mountLayerPanel(map, panel, { footer: box });  // each imported layer gets a switch, an opacity slider and a remove button
+// or without the button:
+const [layer] = await readLayerFiles(fileInput.files);
+addDataLayer(map, importedLayer({ id: 'parcels', name: layer.name, data: layer.data, kind: layer.kind, label: 'APN' }));
+```
+
+**Big files: convert them once on the workstation.** Any format GDAL reads (shapefile, GeoPackage, file geodatabase,
+GeoJSON, KML...). GDAL moves it to longitude/latitude and Planetiler cuts it into vector tiles, zoom 0 to 14.
+
+```sh
+npm run layer -- parcels.shp --name="Parcels" --label=APN   # → data/layers/parcels.pmtiles and parcels.json
+npm run layer -- survey.shp --projection=EPSG:2227          # a file with no .prj file: say which projection
+```
+
+```js
+import { convertedLayer, addDataLayer } from '@aitt/map';
+addDataLayer(map, (await convertedLayer('/data/layers/parcels.json')).spec);
+```
+
+In the demo: `?layer=/data/layers/parcels.json`. Needs GDAL (set `GDAL_HOME`, or have `ogr2ogr` on PATH) and Java 21
+(`JAVA`). An 822 MB shapefile takes about two and a half minutes. A result over 500 MB must be cut into pieces before
+it goes online (Cloudflare's cache limit), like the basemap.
+
+Imported layers are drawn under the map's own names, so place and street names stay readable; an imported label only
+shows where it covers none of them. Line widths are fixed in screen pixels.
+
+Tests: `npx vitest run tests/unit/import.test.js` and `npx playwright test tests/e2e/import.spec.js`. The second needs
+the test layers: Census TIGER 2024 roads of Alameda County, US counties and ZIP code areas in `data/layers/`.
+
 ## Look
 
 Night is the main style, accepted by the owner on 2026-11-15 after polish (freeway glow, height-shaded 3D buildings,

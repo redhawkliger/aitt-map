@@ -25,6 +25,7 @@
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "traffic": "node scripts/get-traffic.mjs",
+    "layer": "node scripts/convert-layer.mjs",
     "upload": "node scripts/upload-r2.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
   },
@@ -32,8 +33,11 @@
     "@protomaps/basemaps": "^5.7.2",
     "@turf/area": "^7.4.0",
     "@turf/length": "^7.4.0",
+    "fflate": "^0.8.3",
     "maplibre-gl": "^6.18.0",
-    "pmtiles": "^4.5.0"
+    "pmtiles": "^4.5.0",
+    "proj4": "^2.23.0",
+    "shpjs": "^6.2.0"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",

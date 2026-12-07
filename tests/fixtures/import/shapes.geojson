@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"name":"City Hall","kind":"civic"},"geometry":{"type":"Point","coordinates":[-122.0863,37.5963]}},
+{"type":"Feature","properties":{"name":"Station","kind":"transit"},"geometry":{"type":"Point","coordinates":[-122.0173,37.5907]}},
+{"type":"Feature","properties":{"name":"Library","kind":"civic"},"geometry":{"type":"Point","coordinates":[-122.0237,37.5894]}}]}

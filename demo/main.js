@@ -4,10 +4,11 @@ import '../src/theme/controls.css';
 import '../src/theme/panel.css';
 import '../src/theme/measure.css';
 import '../src/theme/search.css';
+import '../src/theme/import.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
 import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
-  mountMeasureBar, trafficLayer, installTrafficIcons, createSearch, mountSearchBox } from '../src/index.js';
+  mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
@@ -31,7 +32,13 @@ const styleFor = () => buildStyle(readTokens(), skin, { basemapUrl: 'pmtiles://'
   terrain: TERRAIN ? { url: 'pmtiles://' + abs(TERRAIN), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
   globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d' });
 if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
+// ?layer=<address of a converted layer's .json file>[,<another>]: big layers made by npm run layer. Their small
+// files are asked for now, and the layers go on the map as soon as it can take them, alongside the base map.
+const converted = Promise.all((q.get('layer')?.split(',') ?? []).filter(Boolean).map((address, i) =>
+  convertedLayer(dataUrl(address, '', env), { color: IMPORT_COLORS[i % IMPORT_COLORS.length] })
+    .catch((err) => { console.warn('Layer not shown:', err.message); return null; })));
 const map = await createMap({
+  onStyle: (m) => converted.then((list) => { for (const l of list) if (l) addDataLayer(m, l.spec); }),
   container: document.getElementById('map'),
   basemapUrl: BASEMAP,
   style: () => styleFor(),
@@ -57,7 +64,11 @@ if (map) {
   };
   const panel = document.createElement('div');
   map.getContainer().appendChild(panel);
-  mountLayerPanel(map, panel);
+  // "Add a layer": a shapefile or GeoJSON file from this computer, read in the browser (or dropped on the map).
+  const importBox = document.createElement('div');
+  window.__import = mountImport(map, importBox, { onAdded: (l) => { (window.__imported ??= []).push({ id: l.id, name: l.name, kind: l.kind, count: l.count, ms: l.ms }); } });
+  mountLayerPanel(map, panel, { footer: importBox });
+  window.__layers = converted.then((list) => list.map((l) => l?.info ?? null));
   const bar = document.createElement('div');
   map.getContainer().appendChild(bar);
   const measure = mountMeasureBar(map, bar, { colors: (v) => ({ color: tokens[`--map-${v}-measure`],

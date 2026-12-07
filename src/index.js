@@ -3,12 +3,15 @@ export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
 export { buildStyle, VARIANTS, FONTS, MAP_SLOTS, TERRAIN_ATTRIBUTION } from './style/build.js';
 export { readTokens } from './style/tokens.js';
 export { SKINS, checkSkin, useSkin, loadSkin, skinStyle, lintStyle, contrast } from './style/skin.js';
-export { addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, basemapVariant, setLayerData,
+export { addDataLayer, removeDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, basemapVariant, setLayerData,
   LayerExistsError } from './layers/registry.js';
 export { mountLayerPanel } from './layers/panel.js';
 export { pointsLayer, linesLayer, onFeatureClick, RAMP } from './layers/overlays.js';
 export { trafficLayer, installTrafficIcons, TRAFFIC_ICONS } from './layers/traffic.js';
 export { distanceFt, areaSqFt, measureValue, formatMeasure } from './measure/geo.js';
 export { startMeasure, mountMeasureBar } from './measure/tool.js';
+export { readLayerFiles, listProjections, describe as describeLayer, BROWSER_LIMIT, NeedsProjectionError, TooLargeError } from './import/read.js';
+export { importedLayer, convertedLayer, labelZoom, IMPORT_COLORS } from './import/layer.js';
+export { mountImport } from './import/ui.js';
 export { createSearch, readCoordinates, readIntersection } from './search/index.js';
 export { mountSearchBox, goTo } from './search/box.js';

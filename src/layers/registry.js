@@ -61,12 +61,14 @@ function applyVisible(map, entry) {
  * @param {import('maplibre-gl').Map} map
  * @param {{id: string, name: string, group: 'basemap'|'data'|'imagery', source?: object,
  *          sources?: Record<string, object>, layers: object[], visible?: boolean, opacity?: number, fade?: number,
- *          restyle?: (variant: string) => object[]}} spec
+ *          restyle?: (variant: string) => object[], under?: 'labels', removable?: boolean}} spec
  *        source: one source, added under the layer's id. sources: several, by their own ids, for one switch that
  *        draws from more than one place (e.g. statewide imagery with crisp local photos on top).
  *        restyle: rebuild the layers for another style variant (its colours), used by setBasemapVariant.
+ *        under: 'labels' draws the layer under the map's own names (as photos are), so names stay readable and
+ *        win the space over the layer's labels. removable: the panel shows a remove button (removeDataLayer).
  */
-export function addDataLayer(map, { id, name, group, source, sources, layers, visible = true, opacity = 1, fade = 0, restyle }) {
+export function addDataLayer(map, { id, name, group, source, sources, layers, visible = true, opacity = 1, fade = 0, restyle, under, removable = false }) {
   const r = reg(map);
   const srcs = sources ?? { [id]: source };
   if (r.entries.has(id)) throw new LayerExistsError(id);
@@ -77,7 +79,7 @@ export function addDataLayer(map, { id, name, group, source, sources, layers, vi
   const taken = new Set([...r.entries.values()].flatMap((e) => e.layers.map((l) => l.id)));
   for (const l of layers) if (map.getLayer(l.id) || taken.has(l.id)) throw new LayerExistsError(l.id);
   const entry = { id, name, group, sources: srcs, layers, restyle, visible: !!visible, opacity: clamp(opacity),
-    fade: clamp(fade, 0), added: false };
+    fade: clamp(fade, 0), added: false, under: under === 'labels' || group === 'imagery', removable: !!removable };
   // A hidden layer costs nothing (no file opened, nothing to wait for) until it is first switched on.
   if (entry.visible) mount(map, entry); // throws on a bad spec, before anything is registered
   r.entries.set(id, entry);
@@ -85,7 +87,7 @@ export function addDataLayer(map, { id, name, group, source, sources, layers, vi
 }
 
 function mount(map, entry) {
-  const before = entry.group === 'imagery' ? firstLabelId(map) : undefined;
+  const before = entry.under ? firstLabelId(map) : undefined;
   try {
     for (const [sid, src] of Object.entries(entry.sources)) map.addSource(sid, src);
     for (const l of entry.layers) map.addLayer(l, before);
@@ -117,6 +119,17 @@ export function setLayerData(map, id, data) {
   map.getSource(sid)?.setData(data);
 }
 
+/** Take a layer off the map and out of the panel. */
+export function removeDataLayer(map, id) {
+  const e = entryOf(map, id);
+  if (e.added) {
+    for (const l of e.layers) if (map.getLayer(l.id)) map.removeLayer(l.id);
+    for (const sid of Object.keys(e.sources)) if (map.getSource(sid)) map.removeSource(sid);
+  }
+  reg(map).entries.delete(id);
+  changed(map);
+}
+
 export function setLayerVisible(map, id, visible) {
   const e = entryOf(map, id);
   e.visible = !!visible;
@@ -143,7 +156,7 @@ export function setLayerFade(map, id, fade) {
  *  in the order added; fade only on photo layers. */
 export function listLayers(map) {
   return [...reg(map).entries.values()].map((e) => ({ id: e.id, name: e.name, group: e.group, visible: e.visible,
-    opacity: e.opacity, ...(isPhoto(e) ? { fade: e.fade } : {}) }));
+    opacity: e.opacity, ...(isPhoto(e) ? { fade: e.fade } : {}), ...(e.removable ? { removable: true } : {}) }));
 }
 
 // A layer spec with the entry's visibility and opacity written in, for putting into a whole new style.
@@ -172,7 +185,7 @@ export function setBasemapVariant(map, variant) {
       const carried = prev.layers.filter((l) => dataIds.has(l.id)).map((l) => fresh.get(l.id) ?? l);
       const sources = { ...next.sources };
       for (const e of entries) for (const [sid, src] of Object.entries(e.sources)) sources[sid] = prev.sources[sid] ?? src;
-      const imagery = carried.filter((l) => entries.find((e) => e.group === 'imagery' && e.layers.some((x) => x.id === l.id)));
+      const imagery = carried.filter((l) => entries.find((e) => e.under && e.layers.some((x) => x.id === l.id)));
       const rest = carried.filter((l) => !imagery.includes(l));
       const layers = [...next.layers];
       const at = layers.findIndex((l) => l.type === 'symbol');

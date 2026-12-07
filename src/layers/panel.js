@@ -1,4 +1,4 @@
-import { listLayers, setLayerVisible, setLayerOpacity, setLayerFade, setBasemapVariant, basemapVariant } from './registry.js';
+import { listLayers, setLayerVisible, setLayerOpacity, setLayerFade, setBasemapVariant, basemapVariant, removeDataLayer } from './registry.js';
 import { VARIANTS } from '../style/build.js';
 
 const GROUP_NAMES = { basemap: 'Basemap', imagery: 'Imagery', data: 'Data' };
@@ -20,8 +20,9 @@ function h(tag, attrs = {}, ...kids) {
  * while on, an opacity slider. Below 640 px wide it folds into a "Layers" button.
  * @param {import('maplibre-gl').Map} map
  * @param {HTMLElement} el  where the panel goes (usually a child of the map container)
+ * @param {{footer?: HTMLElement}} [opts]  footer: something of your own under the layers (e.g. mountImport's box)
  */
-export function mountLayerPanel(map, el) {
+export function mountLayerPanel(map, el, { footer } = {}) {
   el.classList.add('aitt-layer-panel');
   const toggle = h('button', { type: 'button', class: 'aitt-layer-toggle', 'aria-expanded': 'false',
     onclick: () => {
@@ -61,7 +62,9 @@ export function mountLayerPanel(map, el) {
         h('div', { class: 'aitt-layer-group-name' }, GROUP_NAMES[g]),
         ...rows.map((l) => h('div', { class: 'aitt-layer-row' },
           h('label', { class: 'aitt-layer-line' },
-            h('span', { class: 'aitt-layer-name' }, l.name),
+            h('span', { class: 'aitt-layer-name', title: l.name }, l.name),
+            ...(l.removable ? [h('button', { type: 'button', class: 'aitt-layer-remove', 'aria-label': `Remove ${l.name}`, title: 'Remove',
+              onclick: (e) => { e.preventDefault(); removeDataLayer(map, l.id); } }, '×')] : []),
             h('input', { type: 'checkbox', role: 'switch', class: 'aitt-switch', 'aria-label': l.name, checked: l.visible, 'data-focus': `switch:${l.id}`,
               onchange: (e) => setLayerVisible(map, l.id, e.target.checked) })),
           ...(l.visible ? sliders(l) : [])))));
@@ -72,7 +75,7 @@ export function mountLayerPanel(map, el) {
       // Keyboard and screen-reader users keep their place: refocus the same control after the rebuild.
       const focused = body.contains(document.activeElement) ? document.activeElement.dataset.focus : undefined;
       body.dataset.key = key;
-      body.replaceChildren(...kids);
+      body.replaceChildren(...kids, ...(footer ? [footer] : []));
       if (focused) body.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
     }
   }

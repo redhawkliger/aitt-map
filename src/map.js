@@ -117,13 +117,15 @@ export const FEEL = { wheelZoomRate: 1 / 100, trackpadZoomRate: 1 / 70, fadeDura
 /**
  * @param {{container: HTMLElement, basemapUrl: string, style?: object|((url:string)=>object),
  *          center?: [number,number], zoom?: number, feel?: Partial<typeof FEEL>, hash?: boolean,
- *          controls?: boolean}} opts
+ *          controls?: boolean, onStyle?: (map: maplibregl.Map) => void}} opts
  *        hash: keep the view in the web address (#zoom/lat/lon) so a link opens the same place.
  *        controls: zoom buttons, a compass that resets north, and a scale bar in feet/miles (default true).
+ *        onStyle: called once, as soon as layers can be added (before the first tiles arrive), so a data layer
+ *        loads alongside the base map instead of after it.
  * @returns {Promise<maplibregl.Map>}
  */
 export async function createMap({ container, basemapUrl, style, center = DEFAULT_CENTER, zoom = DEFAULT_ZOOM,
-  feel = {}, hash = false, controls = true }) {
+  feel = {}, hash = false, controls = true, onStyle }) {
   if (!hasWebGL()) {
     showMessage(container, "This browser can't draw the map (WebGL is off)");
     return null;
@@ -159,6 +161,7 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
     failures = 0;
     if (down) { down = false; hideMessage(container); }
   });
+  if (onStyle) map.once('style.load', () => onStyle(map));
   await new Promise((resolve) => {
     map.once('load', resolve);
     const early = (e) => { if (down) { map.off('error', early); resolve(); } };

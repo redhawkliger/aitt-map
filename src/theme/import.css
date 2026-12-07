@@ -1,0 +1,24 @@
+/* Layer import: the "Add a layer" box in the panel, the drop hint over the map, and the projection question. */
+.aitt-import { display: grid; gap: 6px; border-top: 1px solid var(--p-line, #D3D8DD); padding-top: 10px; }
+.aitt-import-btn {
+  font: inherit; font-weight: 600; color: var(--p-fg, #13181D); background: transparent; cursor: pointer;
+  border: 1px dashed var(--p-muted, #57636F); border-radius: 8px; padding: 7px 10px;
+}
+.aitt-import-btn:hover { background: var(--p-line, #D3D8DD); }
+.aitt-import-btn:focus-visible, .aitt-import-ask select:focus-visible, .aitt-import-ask button:focus-visible { outline: 2px solid var(--p-on, #1F5FAD); outline-offset: 2px; }
+.aitt-import-hint { font-size: 11px; color: var(--p-muted, #57636F); }
+.aitt-import-status { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.aitt-import-status:empty { display: none; }
+.aitt-import-status[data-kind="error"] { color: #A3122E; }
+.aitt-import-ask { display: grid; gap: 6px; font-size: 12px; }
+.aitt-import-ask[hidden] { display: none; }
+.aitt-import-ask select { font: inherit; width: 100%; padding: 4px; border-radius: 6px; border: 1px solid var(--p-line, #D3D8DD); background: #fff; color: #13181D; }
+.aitt-import-ask-row { display: flex; gap: 6px; }
+.aitt-import-ask button { font: inherit; font-weight: 600; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--p-line, #D3D8DD); background: #fff; color: #13181D; cursor: pointer; }
+.aitt-import-ask button.is-primary { background: var(--p-on, #1F5FAD); border-color: var(--p-on, #1F5FAD); color: #fff; }
+.aitt-import-drop {
+  position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; pointer-events: none;
+  background: rgba(31, 95, 173, 0.14); outline: 3px dashed #1F5FAD; outline-offset: -10px;
+  font: 600 18px var(--font-body, Overpass, system-ui, sans-serif); color: #13181D;
+}
+.aitt-import-drop.is-on { display: flex; }
