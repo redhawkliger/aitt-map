@@ -5,7 +5,7 @@ import { CAPITALS } from './us-places.js';
 // Stage 3 of the US map: skins and labels. Needs the US pieces (npm run basemap:us); skips without them.
 const HAVE = existsSync('data/us/pieces.json');
 const OUT = 'data/us/shots';
-const SKINS = ['day', 'night', 'planner', 'newspaper', 'retro'];
+const SKINS = ['day']; // Day is the only skin (owner, 2026-12-06)
 test.skip(!HAVE, 'the US pieces are not built on this computer');
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 
@@ -69,6 +69,15 @@ for (const skin of SKINS) {
     });
   }
 }
+
+test('the demo shows Day with no skin named, and for a skin that was removed', async ({ page }) => {
+  for (const q of ['', 'skin=night&', 'skin=retro&']) {
+    await page.goto(`/demo/?${q}basemap=/data/us/pieces.json&center=-121.4936,38.5766&zoom=12`);
+    await idle(page);
+    expect(await page.evaluate(() => [window.__skin, window.__map.getStyle().name]), q).toEqual(['day', 'aitt-day']);
+    await expect(page.getByRole('radiogroup', { name: 'Map style' })).toHaveCount(0);
+  }
+});
 
 test('a broken skin file falls back to Day', async ({ page }) => {
   await page.route('**/broken-skin.json', (r) => r.fulfill({ contentType: 'application/json', body: '{"id":"mine","name":"Mine","colors":{"bg":"red"}}' }));

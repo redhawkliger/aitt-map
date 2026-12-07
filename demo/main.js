@@ -6,17 +6,18 @@ import '../src/theme/measure.css';
 import '../src/theme/search.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
-import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, useBasemap, addDataLayer, mountLayerPanel, setLayerVisible,
-  mountMeasureBar, trafficLayer, installTrafficIcons, basemapVariant, createSearch, mountSearchBox } from '../src/index.js';
+import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
+  mountMeasureBar, trafficLayer, installTrafficIcons, createSearch, mountSearchBox } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
 const BASEMAP = dataUrl(q.get('basemap'), import.meta.env.VITE_BASEMAP_URL ?? '/data/california.pmtiles', env);
-// ?skin=day|night|planner|newspaper|retro, or the address of a skin file. A broken skin shows Day.
+// The map is drawn with the Day skin, the only one (owner, 2026-12-06). ?skin=<address of a skin file> tries your
+// own file; a broken one shows Day. There is no style picker: the panel, icons and lines use the Day colours.
 const skinArg = q.get('skin');
-const skin = !skinArg ? null : /[/.]/.test(skinArg) ? await loadSkin(skinArg) : useSkin(skinArg);
-window.__skin = skin?.id ?? null;
-const variant = skin ? (skin.dark ? 'night' : 'day') : q.get('variant') ?? 'night';
+const skin = skinArg && /[/.]/.test(skinArg) ? await loadSkin(skinArg) : useSkin(skinArg ?? 'day');
+window.__skin = skin.id;
+const variant = 'day';
 const center = q.get('center')?.split(',').map(Number);
 const zoom = q.has('zoom') ? Number(q.get('zoom')) : undefined;
 const pitch = q.has('pitch') ? Number(q.get('pitch')) : 0;
@@ -26,14 +27,14 @@ const abs = (u) => new URL(u, location.href).href;
 // Ground heights (npm run terrain:us): ?terrain=1 (or the address of a terrain pieces list) adds hill shading;
 // &relief=3d lifts the ground, &globe=1 makes the zoomed-out map a globe, &buildings=3d adds 3D buildings.
 const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.get('terrain'), import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env) : null;
-const styleFor = (v) => buildStyle(readTokens(), skin ?? v, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
+const styleFor = () => buildStyle(readTokens(), skin, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
   terrain: TERRAIN ? { url: 'pmtiles://' + abs(TERRAIN), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
   globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d' });
 if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
 const map = await createMap({
   container: document.getElementById('map'),
   basemapUrl: BASEMAP,
-  style: (url) => styleFor(variant),
+  style: () => styleFor(),
   hash: true,
   ...(center ? { center } : {}), ...(zoom !== undefined ? { zoom } : {}),
 });
@@ -41,17 +42,15 @@ window.__map = map;
 let addRoadDetails = () => {};
 let detailsAdded = !map;
 if (map) {
-  useBasemap(map, styleFor, variant);
   const tokens = readTokens();
-  // Road details for all four apps: signals, stop and yield signs, crosswalks, lane and speed labels, bike lanes and
+  // Road details for all four apps: signals, stop and yield signs, lane and speed labels, bike lanes and
   // bus stops (data/traffic.pmtiles, npm run traffic). ?traffic=<file> overrides it (checked like any link address).
   const trafficUrl = 'pmtiles://' + abs(dataUrl(q.get('traffic'), import.meta.env.VITE_ROAD_DETAILS_URL ?? '/data/traffic.pmtiles', env));
   // Added just after the base map first appears, so the first view stays fast on a phone (the 2 s gate); the details
   // fill in a moment later. ?layers=<id>,... turns layers on at load (handy for links and screenshots).
   addRoadDetails = () => {
     installTrafficIcons(map, tokens);
-    addDataLayer(map, { ...trafficLayer(tokens, basemapVariant(map), trafficUrl),
-      restyle: (v) => trafficLayer(tokens, v, trafficUrl).layers });
+    addDataLayer(map, trafficLayer(tokens, variant, trafficUrl));
     for (const id of q.get('layers')?.split(',') ?? []) setLayerVisible(map, id, true);
     detailsAdded = true;
     map.triggerRepaint();

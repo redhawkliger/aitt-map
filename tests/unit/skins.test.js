@@ -5,8 +5,8 @@ import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 const opts = { basemapUrl: 'pmtiles://http://localhost/data/us/pieces.json', glyphs: 'http://localhost/fonts/{fontstack}/{range}.pbf', sprite: 'http://localhost/sprites/v4/light' };
 
 describe('default skins', () => {
-  it('are Day, Night, Planner, Newspaper and Retro', () => {
-    expect(SKINS.map((s) => s.name)).toEqual(['Day', 'Night', 'Planner', 'Newspaper', 'Retro']);
+  it('is Day alone (owner, 2026-12-06)', () => {
+    expect(SKINS.map((s) => s.name)).toEqual(['Day']);
   });
   for (const skin of SKINS) {
     it(`${skin.name}: the file is complete and every label reads against its halo`, () => {
@@ -81,7 +81,8 @@ describe('skin checks', () => {
     expect(useSkin({ id: 'mine', name: 'Mine', colors: { bg: '#000000' } }, (p) => said.push(...p)).id).toBe('day');
     expect(said.length).toBeGreaterThan(10);
     expect(useSkin('no-such-skin', () => {}).id).toBe('day');
-    expect(useSkin('retro').id).toBe('retro');
+    for (const gone of ['night', 'planner', 'newspaper', 'retro']) expect(useSkin(gone, () => {}).id).toBe('day');
+    expect(useSkin('day').id).toBe('day');
     expect(skinStyle({ broken: true }, opts).name).toBe('aitt-day');
   });
   it('the lint catches a layer that allows overlap and text that cannot be read', () => {

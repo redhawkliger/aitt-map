@@ -8,13 +8,9 @@
  */
 import { buildStyle, MAP_SLOTS, FONTS } from './build.js';
 import day from '../skins/day.json' with { type: 'json' };
-import night from '../skins/night.json' with { type: 'json' };
-import planner from '../skins/planner.json' with { type: 'json' };
-import newspaper from '../skins/newspaper.json' with { type: 'json' };
-import retro from '../skins/retro.json' with { type: 'json' };
 
-/** The default skins, in the order a picker shows them. Day is the fallback. */
-export const SKINS = [day, night, planner, newspaper, retro];
+/** The default skins. Day is the only one (owner, 2026-12-06) and the fallback for a broken skin file. */
+export const SKINS = [day];
 export const MIN_CONTRAST = 4.5; // label text against its halo (the WCAG AA figure for normal text)
 export const MAX_FONT_FAMILIES = 3;
 /** Label colours and the halo they are read against. */

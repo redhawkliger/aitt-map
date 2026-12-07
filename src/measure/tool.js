@@ -6,19 +6,19 @@ const LAYERS = ['aitt-measure-fill', 'aitt-measure-casing', 'aitt-measure-line',
 // current measurement may turn it back on, so switching Distance -> Area doesn't re-enable it under the new one.
 const SESSIONS = new WeakMap();
 
-const HINT = { distance: 'Tap to add points', area: 'Tap 3 or more corners', width: 'Tap the other curb' };
+const HINT = { distance: 'Tap to add points', area: 'Tap 3 or more corners' };
 
 /**
  * Measure on the map. A click or tap adds a point; a drag pans as usual (MapLibre sends no click after a drag);
- * a double-click / double-tap or finish() ends it; Esc cancels. 'width' takes exactly two points and ends itself.
+ * a double-click / double-tap or finish() ends it; Esc cancels.
  * @param {import('maplibre-gl').Map} map
- * @param {'distance'|'area'|'width'} mode
+ * @param {'distance'|'area'} mode
  * @param {{units?: 'ft'|'m', color?: string, halo?: string, onChange?: (s: {value: number, text: string,
  *          points: number, done: boolean, cancelled?: boolean}) => void}} [opts]
  * @returns {{stop(): void, finish(): void, value(): number, points(): [number,number][], mode: string}}
  */
 export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo = '#0B0E11', onChange } = {}) {
-  if (!['distance', 'area', 'width'].includes(mode)) throw new Error(`Unknown measure mode ${mode}`);
+  if (!['distance', 'area'].includes(mode)) throw new Error(`Unknown measure mode ${mode}`);
   const pts = [];
   let done = false;
   let stopped = false;
@@ -60,8 +60,7 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
     if (done) return;
     pts.push(e.lngLat.toArray());
     draw();
-    if (mode === 'width' && pts.length === 2) finish();
-    else report();
+    report();
   }
   function onDblClick(e) {
     e.preventDefault();
@@ -113,7 +112,7 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
 }
 
 /**
- * A small measure toolbar: Distance / Area / Width, a live readout, Done and Clear.
+ * A small measure toolbar: Distance / Area, a live readout, Done and Clear.
  * @param {import('maplibre-gl').Map} map
  * @param {HTMLElement} el
  * @param {{units?: 'ft'|'m', colors?: (variant: string) => {color: string, halo: string}}} [opts]
@@ -134,7 +133,7 @@ export function mountMeasureBar(map, el, { units = 'ft', colors } = {}) {
   readout.hidden = true;
   const doneBtn = btn('Done', () => tool?.finish(), 'aitt-measure-btn aitt-measure-primary');
   const clearBtn = btn('Clear', () => { tool?.stop(); tool = null; sync(null); });
-  const modes = { distance: 'Distance', area: 'Area', width: 'Width' };
+  const modes = { distance: 'Distance', area: 'Area' };
   const modeBtns = Object.entries(modes).map(([m, label]) => {
     const b = btn(label, () => start(m));
     b.dataset.mode = m;
@@ -148,7 +147,7 @@ export function mountMeasureBar(map, el, { units = 'ft', colors } = {}) {
     const active = s && !s.cancelled;
     readout.hidden = !active || (s.points === 0 && !s.done);
     if (active) readout.textContent = s.text;
-    doneBtn.hidden = !active || s.done || tool?.mode === 'width';
+    doneBtn.hidden = !active || s.done;
     clearBtn.hidden = !active || !s.done;
   }
   function start(mode) {

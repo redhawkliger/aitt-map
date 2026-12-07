@@ -65,23 +65,16 @@ its US data (about 11 GB to download) goes in `data/photon/`. In code: `createSe
 ## Skins and labels (stage 3 of the US map)
 
 A skin is one JSON file: every colour of the map plus a few effects (`src/skins/`). A new look is a new file, not
-new code. The default skins:
-
-| Skin | What it is for |
-| --- | --- |
-| Day | Light and clean, like the phone maps people know. The everyday default, and the fallback. |
-| Night | Dark asphalt, gold freeways, 3D buildings. For control rooms and dark apps. |
-| Planner | Quiet greys, clear county and state lines, warm main roads. Sits under your own data. |
-| Newspaper | Warm paper and black ink. Prints well in one colour. |
-| Retro | 80s cyberpunk: purple night, green freeways, cyan names. |
+new code. There is one default skin, Day: light and clean, like the phone maps people know. Night, Planner,
+Newspaper and Retro were removed on 2026-12-06 (owner); "styles" will later mean different looks of the base map.
 
 ```js
 import { skinStyle, loadSkin, checkSkin } from '@aitt/map';
-map.setStyle(skinStyle('planner', { basemapUrl }));          // a default skin
+map.setStyle(skinStyle('day', { basemapUrl }));              // the default skin
 map.setStyle(skinStyle(await loadSkin('/my-skin.json'), { basemapUrl })); // your own file
 ```
 
-In the demo: `?skin=newspaper`, or `?skin=/path/to/skin.json`. A skin file that is missing, is not JSON, lacks a
+The demo always shows Day and has no style picker; `?skin=/path/to/skin.json` tries your own file. A skin file that is missing, is not JSON, lacks a
 colour, or has label text that cannot be read (contrast under 4.5 to 1) is not used: the map shows Day and the
 console says why (`checkSkin` lists the problems). The label rules are checked on every skin (`lintStyle`): no label
 layer may overlap another, text must read against its halo, at most three font families (all skins use one, Overpass).
@@ -91,7 +84,7 @@ Maryland, Rhode Island and the District of Columbia are missing from the zoomed-
 four points of our own, just off the coast as in an atlas, until the tiles carry them.
 
 Tests: `npx vitest run tests/unit/skins.test.js` and `npx playwright test tests/e2e/skins.spec.js`. The second
-compares each skin at zoom 12, 15 and 18 with saved pictures (`tests/e2e/skins.spec.js-snapshots/`, 1% allowed);
+compares Day at zoom 12, 15 and 18 with saved pictures (`tests/e2e/skins.spec.js-snapshots/`, 1% allowed);
 after changing a skin on purpose, save new pictures with `--update-snapshots`.
 
 ## Terrain and 3D (stage 4 of the US map)
@@ -106,7 +99,7 @@ npx playwright test tests/e2e/terrain.spec.js
 | --- | --- | --- |
 | Hill shading | `terrain: { url: 'pmtiles://…/data/us/terrain/pieces.json' }` | `?terrain=1` |
 | 3D ground | `terrain: { url, threeD: true, exaggeration: 1 }`, or `setGround3D(map, true)` later | `&relief=3d` (add `&pitch=60`) |
-| 3D buildings (zoom 15 up) | `buildings3d: true` (Night and Retro have them already) | `&buildings=3d` |
+| 3D buildings (zoom 15 up) | `buildings3d: true` | `&buildings=3d` |
 | Sky | comes with 3D ground, 3D buildings and the globe | |
 | Globe when zoomed out | `globe: true` | `&globe=1` |
 
@@ -148,7 +141,7 @@ useBasemap(map, styleFor, 'night');
 addDataLayer(map, { id: 'crashes', name: 'Crashes', group: 'data', source: {...}, layers: [...] });
 ```
 
-`demo/main.js` is the full example (layer panel, measure bar, Night/Day/Plan).
+`demo/main.js` is the full example (layer panel, measure bar, search).
 
 ## Online
 

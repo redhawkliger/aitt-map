@@ -42,14 +42,6 @@ export const TRAFFIC_ICONS = {
       g.fillStyle = c['tc-white']; g.fill(); g.lineJoin = 'round'; g.lineWidth = s * 0.12; g.strokeStyle = c['tc-stop']; g.stroke();
     },
   },
-  crossing: {
-    slots: ['tc-signal', 'tc-crossing'],
-    draw(g, s, c) {
-      round(g, s * 0.1, s * 0.1, s * 0.8, s * 0.8, s * 0.18); g.fillStyle = c['tc-signal']; g.fill();
-      g.fillStyle = c['tc-crossing'];
-      for (let i = 0; i < 4; i++) g.fillRect(s * (0.2 + i * 0.165), s * 0.24, s * 0.09, s * 0.52);
-    },
-  },
   level_crossing: {
     slots: ['tc-signal', 'tc-white'],
     draw(g, s, c) {
@@ -80,7 +72,9 @@ export const TRAFFIC_ICONS = {
     },
   },
 };
-const CONTROL_KINDS = ['traffic_signals', 'stop', 'give_way', 'crossing', 'mini_roundabout', 'level_crossing'];
+// Crosswalks are in the data (kind "crossing") but not drawn: their icon, a grey square with white bars, crowded
+// every intersection (owner, 2026-12-06).
+const CONTROL_KINDS = ['traffic_signals', 'stop', 'give_way', 'mini_roundabout', 'level_crossing'];
 
 function round(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
@@ -149,11 +143,11 @@ export function trafficLayer(tokens, variant, url) {
         },
         paint: { 'text-color': t('tc-label'), 'text-halo-color': t('label-halo'), 'text-halo-width': 1.6 } },
       { id: 'traffic-control', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: 15,
+        filter: ['in', ['get', 'kind'], ['literal', CONTROL_KINDS]],
         layout: {
-          'icon-image': ['concat', 'tc-',
-            ['match', ['get', 'kind'], CONTROL_KINDS, ['get', 'kind'], 'crossing'], `-${variant}`],
+          'icon-image': ['concat', 'tc-', ['get', 'kind'], `-${variant}`],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.62, 17, 0.85, 19, 1.1],
-          // Signals and signs win over crosswalks when space is short.
+          // Signals win over signs when space is short.
           'symbol-sort-key': ['match', ['get', 'kind'], 'traffic_signals', 0, 'stop', 1, 'give_way', 1, 2],
           'icon-padding': 1,
           'icon-allow-overlap': ['step', ['zoom'], false, 18, true],
