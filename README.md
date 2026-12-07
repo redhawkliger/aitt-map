@@ -166,24 +166,27 @@ clarity: roads 1.45x wider, Night contrast raised, building outlines, clearer Da
 
 ## Use it in a tool
 
-```sh
-npm install github:redhawkliger/aitt-map#v0.1.0
+One line in the app's package.json (the address of the version; today a local file made by `npm run pack:local`):
+
+```json
+"@aitt/map": "file:C:/Users/aksha/Workspace/data/aitt-map/pkg/aitt-map-1.0.0.tgz"
 ```
 
 ```js
-import 'maplibre-gl/dist/maplibre-gl.css';
-import '@aitt/map/src/theme/map-tokens.css';
-import { createMap, buildStyle, readTokens, useBasemap, addDataLayer, mountLayerPanel, mountMeasureBar, ATTRIBUTION } from '@aitt/map';
+import '@aitt/map/style.css';
+import { createMap, skinStyle, addDataLayer, maplibregl, ATTRIBUTION } from '@aitt/map';
 
-const basemapUrl = 'https://tiles.aitransportationtools.com/basemap/v20261114.pmtiles'; // see hosting.json
-const glyphs = 'https://tiles.aitransportationtools.com/fonts/{fontstack}/{range}.pbf';
-const styleFor = (v) => buildStyle(readTokens(), v, { basemapUrl: 'pmtiles://' + basemapUrl, glyphs, attribution: ATTRIBUTION });
-const map = await createMap({ container, basemapUrl, style: () => styleFor('night') });
-useBasemap(map, styleFor, 'night');
+const basemapUrl = import.meta.env.VITE_MAP_BASEMAP_URL; // the US pieces list, e.g. http://localhost:5199/data/us/pieces.json
+const glyphs = import.meta.env.VITE_MAP_FONTS_URL;       // .../fonts/{fontstack}/{range}.pbf
+const map = await createMap({ container, basemapUrl, style: () => skinStyle('day', { basemapUrl: 'pmtiles://' + basemapUrl, glyphs, attribution: ATTRIBUTION }) });
 addDataLayer(map, { id: 'crashes', name: 'Crashes', group: 'data', source: {...}, layers: [...] });
+new maplibregl.Marker().setLngLat([-122.02, 37.59]).addTo(map);
 ```
 
-`demo/main.js` is the full example (layer panel, measure bar, search).
+An app built with Vite needs one more line in its vite.config.js, or its dev server stops on the map's worker file:
+`optimizeDeps: { exclude: ['@aitt/map'] }`.
+
+`demo/main.js` is the full example (layer panel, measure bar, search, your own layers).
 
 ## Online
 
