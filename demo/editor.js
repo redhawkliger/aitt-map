@@ -61,6 +61,8 @@ const map = await createMap({ container: document.getElementById('map'), basemap
   ...(center ? { center } : {}), ...(q.has('zoom') ? { zoom: Number(q.get('zoom')) } : {}) });
 window.__map = map;
 map?.on('idle', () => { window.__mapIdle = true; });
+// The first 'idle' can come before this line runs (the map is handed over after it has loaded).
+if (map?.loaded()) window.__mapIdle = true;
 
 const panel = document.getElementById('editor');
 const checks = h('div', { id: 'ed-checks', role: 'status', 'aria-label': 'Skin checks' });
