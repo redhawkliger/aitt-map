@@ -57,7 +57,8 @@ function sources(dir, out = []) {
     if (SKIP.has(name) || name.startsWith('dist')) continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) sources(p, out);
-    else if (/\.(jsx?|tsx?|mjs|css|vue|svelte)$/.test(name) && !/\.(test|spec)\./.test(name)) out.push(p);
+    // a .d.ts file only describes types (a TypeScript app types the package by hand); nothing in it runs
+    else if (/\.(jsx?|tsx?|mjs|css|vue|svelte)$/.test(name) && !/\.(test|spec)\./.test(name) && !/\.d\.ts$/.test(name)) out.push(p);
   }
   return out;
 }
