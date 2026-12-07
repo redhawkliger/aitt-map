@@ -1,3 +1,4 @@
+import { installPatterns } from './style/patterns.js';
 import * as maplibregl from 'maplibre-gl';
 // MapLibre 6 runs its tile work in a separate worker file. The build has to ship that file and tell MapLibre where it
 // is; otherwise the built site shows controls but no map ("Worker failed to load").
@@ -54,6 +55,12 @@ export function warmPieces(listUrl, center, zoom) {
     const [x, y] = tileAt(center[0], center[1], z);
     return readTile({ url: `pmtiles://${url}/${z}/${x}/${y}`, type: 'arrayBuffer' }, new AbortController());
   }).catch(() => {});
+}
+
+/** Read one tile through the map's own reader (pieces lists, retries): for code that cuts its own tiles from ours. */
+export function readMapTile(url, abort = new AbortController()) {
+  addProtocol();
+  return readTile({ url, type: 'arrayBuffer' }, abort);
 }
 
 let protocolAdded = false;
@@ -137,6 +144,7 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   const f = { ...FEEL, ...feel };
   const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,
     attributionControl: { compact: false } });
+  installPatterns(map); // theme fill patterns are drawn when a style first asks for one
   map.scrollZoom.setWheelZoomRate(f.wheelZoomRate);
   map.scrollZoom.setZoomRate(f.trackpadZoomRate);
   if (controls) {

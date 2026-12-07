@@ -1,7 +1,8 @@
 """Build MapLibre glyph PBFs (signed-distance-field font ranges) from TTF files.
 
 Usage: python scripts/build-glyphs.py fonts-src public/fonts
-Each fonts-src/Overpass-<Style>.ttf becomes public/fonts/Overpass <Style>/<start>-<end>.pbf for all 256 ranges.
+Each fonts-src/<Family>-<Style>.ttf becomes public/fonts/<Family> <Style>/<start>-<end>.pbf for all 256 ranges
+(an underscore in the family is a space: PT_Serif-Bold.ttf -> "PT Serif Bold").
 
 Same format and metrics as node-fontnik / sdf_glyph_renderer (what MapLibre expects): 24 px em, 3 px buffer,
 8 px SDF radius, edge at 0.75 (byte 191), glyph top = bearingY - ascender. Glyphs are rendered at 4x, the
@@ -79,7 +80,8 @@ def render(face_base, face_hi, ascender, cp):
 
 
 def build(ttf, out_root):
-    name = 'Overpass ' + ttf.stem.split('-', 1)[1]
+    family, style = ttf.stem.split('-', 1)
+    name = family.replace('_', ' ') + ' ' + style
     base = freetype.Face(str(ttf)); base.set_char_size(SIZE * 64)
     hi = freetype.Face(str(ttf)); hi.set_char_size(SIZE * SCALE * 64)
     ascender = base.size.ascender >> 6
@@ -99,5 +101,6 @@ def build(ttf, out_root):
 
 if __name__ == '__main__':
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-    for ttf in sorted(src.glob('Overpass-*.ttf')):
+    # optional third argument: only the families that start with it (e.g. Nunito), so the others are not rebuilt
+    for ttf in sorted(src.glob((sys.argv[3] if len(sys.argv) > 3 else '') + '*-*.ttf')):
         build(ttf, dst)

@@ -13,7 +13,9 @@ const V1 = ['ATTRIBUTION', 'BROWSER_LIMIT', 'DEFAULT_CENTER', 'DEFAULT_ZOOM', 'F
   'loadSkin', 'maplibregl', 'measureValue', 'mountImport', 'mountLayerPanel', 'mountMeasureBar', 'mountSearchBox', 'onFeatureClick', 'pieceFor',
   'pointsLayer', 'readCoordinates', 'readIntersection', 'readLayerFiles', 'readTokens', 'removeDataLayer', 'setBasemapVariant', 'setGround3D',
   'setLayerData', 'setLayerFade', 'setLayerOpacity', 'setLayerVisible', 'skinStyle', 'standInStyle', 'startMeasure', 'tileAt', 'tileBounds',
-  'trafficLayer', 'useBasemap', 'useSkin', 'warmPieces'];
+  'trafficLayer', 'useBasemap', 'useSkin', 'warmPieces',
+  // added in 1.1 (themes)
+  'THEMES', 'themeStyle', 'useTheme', 'checkTheme', 'themeTokens', 'mountThemePicker', 'contourTiles', 'setBasemapStyle'];
 
 describe('the shared package, version 1', () => {
   it('exports exactly the public functions of version 1', () => {
@@ -26,7 +28,7 @@ describe('the shared package, version 1', () => {
     expect(pkg.name).toBe('@aitt/map');
   });
   it('every public address in package.json leads to a real file', () => {
-    expect(Object.keys(pkg.exports)).toEqual(['.', './style.css', './theme/*.css', './skins/*.json', './package.json']);
+    expect(Object.keys(pkg.exports)).toEqual(['.', './style.css', './theme/*.css', './skins/*.json', './themes/*.json', './package.json']);
     for (const target of ['./src/index.js', './src/theme/index.css', './src/theme/panel.css', './src/skins/day.json']) expect(existsSync(new URL('../../' + target, import.meta.url)), target).toBe(true);
     const css = readFileSync(new URL('../../src/theme/index.css', import.meta.url), 'utf8');
     for (const part of ['maplibre-gl/dist/maplibre-gl.css', 'map-tokens', 'controls', 'panel', 'measure', 'search', 'import']) expect(css).toContain(part);

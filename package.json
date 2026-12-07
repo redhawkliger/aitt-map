@@ -1,6 +1,6 @@
 {
   "name": "@aitt/map",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The map for AI Transportation Tools apps: US basemap, search, layers, your own layers, measure, terrain",
   "type": "module",
   "exports": {
@@ -8,6 +8,7 @@
     "./style.css": "./src/theme/index.css",
     "./theme/*.css": "./src/theme/*.css",
     "./skins/*.json": "./src/skins/*.json",
+    "./themes/*.json": "./src/themes/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -42,6 +43,7 @@
     "@turf/area": "^7.4.0",
     "@turf/length": "^7.4.0",
     "fflate": "^0.8.3",
+    "maplibre-contour": "^0.2.0",
     "maplibre-gl": "^6.18.0",
     "pmtiles": "^4.5.0",
     "proj4": "^2.23.0",

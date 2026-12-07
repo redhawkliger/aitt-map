@@ -195,7 +195,7 @@ steps: [docs/HOSTING.md](docs/HOSTING.md). `npm run upload` sends the files, `np
 
 ## One package for every app (stage 6 of the US map)
 
-Version 1.0.0. An app has one line for the map in its package.json: `"@aitt/map": "<address of the version>"`.
+Version 1.1.0 (1.0.0 plus themes; the apps still use the 1.0.0 file). An app has one line for the map in its package.json: `"@aitt/map": "<address of the version>"`.
 Changing that line is all it takes to move to a new map version.
 
 - `import '@aitt/map/style.css'` brings every style the map needs, MapLibre's included.
@@ -218,3 +218,24 @@ A skin is one JSON file: every colour of the map and a few effects. Three ways t
   (4.5 to 1), a valid style, no overlapping label layers, at most three font families.
 - `npm run keys:check -- <folder> ...` looks for paid API keys in the map and the apps.
 - See a skin on the map: /demo/?skin=/path/to/skin.json
+
+## Themes
+
+Six base maps on the same tiles: **Day** (the default, unchanged), **Grayscale**, **Planning**, **Newspaper**, **Topo** and **Pop**.
+Each is one file in `src/themes/` (Day is `src/skins/day.json`). A theme holds every colour, its label fonts, its own data
+colours (`measure` is the accent for dots and lines, `ramp-1` to `ramp-6` the six steps), a "best for" tag, and a small
+`look` block for road edges and widths, patterns, capitals and contour lines. The why and the rules: `docs/themes-prd.md`.
+
+```js
+import { THEMES, themeStyle, themeTokens, contourTiles, setBasemapStyle, mountThemePicker, maplibregl } from '@aitt/map';
+const style = themeStyle('grayscale', { basemapUrl: 'pmtiles://' + basemapUrl, glyphs, sprite, attribution });
+// Topo: contour lines and hill shading from the terrain files
+const contours = await contourTiles(maplibregl, terrainListUrl);
+themeStyle('topo', { basemapUrl, glyphs, sprite, terrain: { url: 'pmtiles://' + terrainListUrl }, contours });
+setBasemapStyle(map, style, 'grayscale');   // swap on a live map; data layers stay
+```
+
+Try them: `http://localhost:5199/demo/?basemap=/data/us/pieces.json`, the **Theme** button at the bottom right
+(`&theme=topo` opens one directly, `&sample=1` adds made-up crash dots). The label fonts are open-licence (OFL): Nunito,
+and "News Serif", which is PT Serif under another name because its licence reserves the name. Contours are cut in the
+browser by maplibre-contour (BSD-3-Clause). The apps stay on Day and on package 1.0.0; themes are package 1.1.0.

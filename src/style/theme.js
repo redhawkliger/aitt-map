@@ -1,0 +1,195 @@
+/**
+ * Themes: whole base-map looks on the same tiles. A theme is one JSON file (src/themes/<id>.json): a skin (every
+ * colour, the effects) plus what colours alone cannot do:
+ *   "bestFor": "Crash and data analysis"                     the tag the picker shows
+ *   "fonts":   { "regular", "semibold", "bold", "italic" }   label fonts (glyph folders in public/fonts)
+ *   "look": {
+ *     "built": "#F4F2ED",                                    colour of built-up areas (homes, shops)
+ *     "buildingsFrom": 15,                                   buildings only from this zoom
+ *     "noShields": true,                                     no route-number shields (they are coloured pictures)
+ *     "hillshade": true,                                     shade the hills when ground heights are given
+ *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "round": true,
+ *                "far": {class: {"color", "until"}} },        class: highway | major | link | minor | other
+ *     "patterns": [{ "on": "water|park|buildings", "kind": "hatch|dots|halftone", "ink": "#1A1A1A", "minzoom": 11 }],
+ *     "outline": { "water": { "color", "width" } },          a shoreline
+ *     "labels": { "placeCaps": true, "haloWidth": 2 },
+ *     "contours": { "color", "index", "label" }              contour lines, when the caller passes opts.contours
+ *   }
+ * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
+ * six steps from best to worst. Day is the first theme and is built exactly as before.
+ */
+import { buildStyle, FONTS } from './build.js';
+import { checkSkin, contrast } from './skin.js';
+import { PATTERN_KINDS, patternName } from './patterns.js';
+import day from '../skins/day.json' with { type: 'json' };
+import grayscale from '../themes/grayscale.json' with { type: 'json' };
+import planning from '../themes/planning.json' with { type: 'json' };
+import newspaper from '../themes/newspaper.json' with { type: 'json' };
+import topo from '../themes/topo.json' with { type: 'json' };
+import pop from '../themes/pop.json' with { type: 'json' };
+
+/** Day first (the default), then the five other base maps. The Day file itself is not changed: the tag is added here. */
+export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo, pop];
+export const ROAD_CLASSES = ['highway', 'major', 'link', 'minor', 'other'];
+/** The accent colour must stand out this much from the theme's land, water and main roads. */
+export const MIN_DATA_CONTRAST = 3;
+const HEX = /^#[0-9a-f]{6}$/i;
+const GREEN_KINDS = ['national_park', 'park', 'cemetery', 'protected_area', 'nature_reserve', 'forest', 'golf_course', 'wood'];
+const BUILT_KINDS = ['residential', 'commercial', 'retail'];
+const PATTERN_ON = { water: 'water', park: 'landuse_park', buildings: 'buildings' };
+
+/** Everything wrong with a theme file, in plain words; an empty list means it is good. */
+export function checkTheme(theme) {
+  const problems = checkSkin(theme);
+  if (problems.length) return problems;
+  if (typeof theme.bestFor !== 'string' || !theme.bestFor) problems.push('"bestFor" is missing');
+  const c = theme.colors;
+  for (const slot of ['earth', 'water', 'road-major', 'road-highway']) {
+    const k = contrast(c.measure, c[slot]);
+    if (k < MIN_DATA_CONTRAST) problems.push(`the data colour "measure" on "${slot}" has contrast ${k.toFixed(2)}; it needs ${MIN_DATA_CONTRAST}`);
+  }
+  for (const f of ['regular', 'semibold', 'bold', 'italic']) if (theme.fonts && typeof theme.fonts[f] !== 'string') problems.push(`font "${f}" is missing`);
+  const look = theme.look ?? {};
+  const colour = (v, what) => { if (v !== undefined && !HEX.test(v)) problems.push(`${what} must look like #1A2B3C`); };
+  colour(look.built, 'look.built');
+  const roads = look.roads ?? {};
+  for (const part of ['edge', 'edgeWidth', 'width', 'far']) for (const k of Object.keys(roads[part] ?? {})) {
+    if (!ROAD_CLASSES.includes(k)) problems.push(`look.roads.${part}: "${k}" is not a road class`);
+  }
+  for (const [k, v] of Object.entries(roads.edge ?? {})) colour(v, `look.roads.edge.${k}`);
+  for (const [k, v] of Object.entries(roads.far ?? {})) colour(v?.color, `look.roads.far.${k}.color`);
+  for (const p of look.patterns ?? []) {
+    if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park or buildings`);
+    if (!PATTERN_KINDS.includes(p.kind)) problems.push(`pattern kind "${p.kind}" is not one of ${PATTERN_KINDS.join(', ')}`);
+    colour(p.ink ?? '', 'pattern ink');
+    if (!(p.minzoom >= 10)) problems.push('a pattern needs "minzoom" of 10 or more: hatching only when zoomed in');
+  }
+  for (const k of ['color', 'index', 'label']) if (look.contours) colour(look.contours[k] ?? '', `look.contours.${k}`);
+  return problems;
+}
+
+/** The theme to draw with: the one given when it is good, Day when it is broken or unknown. */
+export function useTheme(theme, onProblem = (list) => console.warn('Theme not used, showing Day instead:', list.join('; '))) {
+  const found = typeof theme === 'string' ? THEMES.find((t) => t.id === theme) : theme;
+  const problems = typeof theme === 'string' && !found ? [`There is no theme called "${theme}"`] : checkTheme(found);
+  if (!problems.length) return found;
+  onProblem(problems);
+  return THEMES[0];
+}
+
+/** A theme's colours under the names the data layers read ("--map-<id>-<colour>"), to merge into readTokens(). */
+export function themeTokens(theme) {
+  return Object.fromEntries(Object.entries(theme.colors).map(([slot, v]) => [`--map-${theme.id}-${slot}`, v.toLowerCase()]));
+}
+
+const roadClass = (id) => (/highway/.test(id) ? 'highway' : /major/.test(id) ? 'major' : /link/.test(id) ? 'link' : /minor_service|other/.test(id) ? 'other' : /minor/.test(id) ? 'minor' : null);
+function scale(expr, k) {
+  if (k === undefined || k === 1) return expr;
+  if (typeof expr === 'number') return expr * k;
+  if (Array.isArray(expr) && expr[0] === 'interpolate') return [...expr.slice(0, 3), ...expr.slice(3).map((v, i) => (i % 2 === 1 && typeof v === 'number' ? v * k : v))];
+  return expr;
+}
+const deep = (v, f) => (Array.isArray(v) ? v.map((x) => deep(x, f)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, f)])) : f(v));
+
+function restyleRoad(l, roads) {
+  if (l.type !== 'line' || l['source-layer'] !== 'roads' || /rail|runway|taxiway|pier/.test(l.id)) return l;
+  const cls = roadClass(l.id);
+  if (!cls) return l;
+  const paint = { ...l.paint };
+  const layout = { ...l.layout };
+  const casing = /casing/.test(l.id);
+  if (casing) {
+    if (roads.edge?.[cls]) paint['line-color'] = roads.edge[cls];
+    paint['line-width'] = scale(paint['line-width'], roads.edgeWidth?.[cls]);
+    paint['line-gap-width'] = scale(paint['line-gap-width'], roads.width?.[cls]);
+  } else {
+    paint['line-width'] = scale(paint['line-width'], roads.width?.[cls]);
+    const far = roads.far?.[cls];
+    // Zoomed out, before the edges are drawn, a paper-coloured road would vanish: it is one ink line until then.
+    if (far && !/tunnels|bridges/.test(l.id)) paint['line-color'] = ['step', ['zoom'], far.color, far.until, paint['line-color']];
+  }
+  if (roads.round) Object.assign(layout, { 'line-cap': 'round', 'line-join': 'round' });
+  for (const k of Object.keys(paint)) if (paint[k] === undefined) delete paint[k];
+  return { ...l, paint, ...(Object.keys(layout).length ? { layout } : {}) };
+}
+
+function applyLook(style, theme, { contours }) {
+  const look = theme.look ?? {};
+  const c = theme.colors;
+  let ls = style.layers;
+  // Fonts: every label uses the theme's own family.
+  if (theme.fonts) {
+    const swap = Object.fromEntries(Object.keys(FONTS).map((k) => [FONTS[k], theme.fonts[k]]));
+    ls = ls.map((l) => (l.type === 'symbol' && l.layout ? { ...l, layout: deep(l.layout, (v) => swap[v] ?? v) } : l));
+  }
+  if (look.roads) ls = ls.map((l) => restyleRoad(l, look.roads));
+  if (look.noShields) ls = ls.filter((l) => l.id !== 'roads_shields');
+  // Done with opacity, not minzoom: when the map swaps styles it does not take a layer's minzoom away again, and Day
+  // would then lose its zoomed-out buildings after a visit to this theme.
+  if (look.buildingsFrom) ls = ls.map((l) => (l.id === 'buildings' ? { ...l, paint: { ...l.paint, 'fill-opacity': ['step', ['zoom'], 0, look.buildingsFrom, l.paint['fill-opacity'] ?? 1] } } : l));
+  // Built-up areas: the zoomed-out land cover, then the residential and commercial blocks.
+  if (look.built) {
+    ls = ls.map((l) => {
+      if (l.id !== 'landcover') return l;
+      const m = [...l.paint['fill-color']];
+      const at = m.indexOf('urban_area');
+      if (at > -1) m[at + 1] = look.built;
+      return { ...l, paint: { ...l.paint, 'fill-color': m } };
+    });
+    const at = ls.findIndex((l) => l.id === 'landuse_park');
+    ls.splice(at < 0 ? 2 : at, 0, { id: 'landuse_built', type: 'fill', source: 'basemap', 'source-layer': 'landuse',
+      filter: ['in', 'kind', ...BUILT_KINDS], paint: { 'fill-color': look.built, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 9, 1] } });
+  }
+  // Patterns sit on top of the flat colour of the same shape, and only from the zoom the theme names.
+  for (const p of look.patterns ?? []) {
+    const at = ls.findIndex((l) => l.id === PATTERN_ON[p.on]);
+    if (at < 0) continue;
+    const base = ls[at];
+    ls.splice(at + 1, 0, { id: `${base.id}_pattern`, type: 'fill', source: 'basemap', 'source-layer': base['source-layer'], minzoom: Math.max(p.minzoom, base.minzoom ?? 0),
+      filter: p.on === 'park' ? ['in', 'kind', ...GREEN_KINDS] : base.filter,
+      paint: { 'fill-pattern': patternName(p.kind, p.ink), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], p.minzoom, 0, p.minzoom + 0.6, 1] } });
+  }
+  if (look.outline?.water) {
+    const at = ls.findIndex((l) => l.id === 'water');
+    ls.splice(at + 1 + (ls[at + 1]?.id === 'water_pattern' ? 1 : 0), 0, { id: 'water_shore', type: 'line', source: 'basemap', 'source-layer': 'water',
+      filter: ['==', '$type', 'Polygon'], paint: { 'line-color': look.outline.water.color, 'line-width': look.outline.water.width ?? 1 } });
+  }
+  if (look.labels) {
+    ls = ls.map((l) => {
+      if (l.type !== 'symbol' || !l.layout?.['text-field']) return l;
+      const layout = { ...l.layout };
+      const paint = { ...l.paint };
+      if (look.labels.placeCaps && /^places_/.test(l.id)) Object.assign(layout, { 'text-transform': 'uppercase', 'text-letter-spacing': 0.12 });
+      if (look.labels.haloWidth && paint['text-halo-width'] !== undefined) paint['text-halo-width'] = Math.max(look.labels.haloWidth, paint['text-halo-width']);
+      return { ...l, layout, paint };
+    });
+  }
+  // Contour lines cut from the ground heights: every line, heavier index lines, and their height in feet.
+  if (look.contours && contours) {
+    style.sources.contours = { type: 'vector', tiles: [contours], maxzoom: 15 };
+    const line = (id, filter, color, width) => ({ id, type: 'line', source: 'contours', 'source-layer': 'contours', filter,
+      paint: { 'line-color': color, 'line-width': width, 'line-opacity': 0.75 } });
+    const at = ls.findIndex((l) => l.id === 'water');
+    ls.splice(at < 0 ? ls.length : at, 0, line('contours', ['!=', ['get', 'level'], 1], look.contours.color, 0.6),
+      line('contours_index', ['==', ['get', 'level'], 1], look.contours.index, 1.2));
+    const firstName = ls.findIndex((l) => l.type === 'symbol');
+    ls.splice(firstName < 0 ? ls.length : firstName, 0, { id: 'contours_label', type: 'symbol', source: 'contours', 'source-layer': 'contours',
+      filter: ['==', ['get', 'level'], 1], minzoom: 11,
+      layout: { 'symbol-placement': 'line', 'text-field': ['concat', ['number-format', ['get', 'ele'], {}], ' ft'], 'text-font': [theme.fonts?.italic ?? FONTS.italic],
+        'text-size': 11, 'symbol-spacing': 420, 'text-max-angle': 25 },
+      paint: { 'text-color': look.contours.label, 'text-halo-color': c['label-halo'], 'text-halo-width': 1.4 } });
+  }
+  return { ...style, layers: ls };
+}
+
+/**
+ * The MapLibre style for a theme (a theme object or the id of one of THEMES). Options are those of skinStyle, plus
+ * contours: the tile address from contourTiles() (src/terrain/contours.js), for themes that draw contour lines.
+ * A theme that does not shade hills ignores terrain.hillshade unless the caller asks for it by passing terrain.
+ */
+export function themeStyle(theme, opts) {
+  const t = useTheme(theme);
+  const { contours, ...rest } = opts;
+  if (t.id === 'day') return buildStyle({}, day, rest); // Day: exactly the style it always was
+  return applyLook(buildStyle({}, t, rest), t, { contours });
+}

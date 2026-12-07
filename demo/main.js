@@ -5,10 +5,12 @@ import '../src/theme/panel.css';
 import '../src/theme/measure.css';
 import '../src/theme/search.css';
 import '../src/theme/import.css';
+import '../src/theme/themes.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
 import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
-  mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox } from '../src/index.js';
+  mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox,
+  THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
@@ -28,9 +30,22 @@ const abs = (u) => new URL(u, location.href).href;
 // Ground heights (npm run terrain:us): ?terrain=1 (or the address of a terrain pieces list) adds hill shading;
 // &relief=3d lifts the ground, &globe=1 makes the zoomed-out map a globe, &buildings=3d adds 3D buildings.
 const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.get('terrain'), import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env) : null;
-const styleFor = () => buildStyle(readTokens(), skin, { basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
-  terrain: TERRAIN ? { url: 'pmtiles://' + abs(TERRAIN), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
+// Themes: whole base-map looks on the same tiles (src/themes/). Day is the default; ?theme=<id> opens another, and
+// the picker at the bottom right switches without a reload. A theme with contour lines or hill shading (Topo) reads
+// the ground heights even without ?terrain=1.
+let theme = useTheme(q.get('theme') ?? 'day');
+window.__theme = theme.id;
+const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);
+const styleOpts = (terrainUrl) => ({ basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
+  terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
   globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d' });
+async function themeStyleFor(t) {
+  const wantsGround = t.look?.hillshade || t.look?.contours;
+  const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
+  return themeStyle(t, { ...styleOpts(TERRAIN ?? (wantsGround ? TERRAIN_LIST : null)), contours });
+}
+const firstThemeStyle = theme.id === 'day' ? null : await themeStyleFor(theme);
+const styleFor = () => firstThemeStyle ?? buildStyle(readTokens(), skin, styleOpts(TERRAIN));
 if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
 // ?layer=<address of a converted layer's .json file>[,<another>]: big layers made by npm run layer. Their small
 // files are asked for now, and the layers go on the map as soon as it can take them, alongside the base map.
@@ -49,7 +64,8 @@ window.__map = map;
 let addRoadDetails = () => {};
 let detailsAdded = !map;
 if (map) {
-  const tokens = readTokens();
+  // The data layers read their colours by name; each theme brings its own under its id.
+  const tokens = { ...readTokens(), ...Object.assign({}, ...THEMES.filter((t) => t.id !== 'day').map(themeTokens)) };
   // Road details for all four apps: signals, stop and yield signs, lane and speed labels, bike lanes and
   // bus stops (data/traffic.pmtiles, npm run traffic). ?traffic=<file> overrides it (checked like any link address).
   const trafficUrl = 'pmtiles://' + abs(dataUrl(q.get('traffic'), import.meta.env.VITE_ROAD_DETAILS_URL ?? '/data/traffic.pmtiles', env));
@@ -57,7 +73,9 @@ if (map) {
   // fill in a moment later. ?layers=<id>,... turns layers on at load (handy for links and screenshots).
   addRoadDetails = () => {
     installTrafficIcons(map, tokens);
-    addDataLayer(map, trafficLayer(tokens, variant, trafficUrl));
+    // Road details keep their Day signs and colours on every theme (their icons are made for the old looks only).
+    const details = trafficLayer(tokens, variant, trafficUrl);
+    addDataLayer(map, { ...details, restyle: () => details.layers });
     for (const id of q.get('layers')?.split(',') ?? []) setLayerVisible(map, id, true);
     detailsAdded = true;
     map.triggerRepaint();
@@ -69,10 +87,44 @@ if (map) {
   window.__import = mountImport(map, importBox, { onAdded: (l) => { (window.__imported ??= []).push({ id: l.id, name: l.name, kind: l.kind, count: l.count, ms: l.ms }); } });
   mountLayerPanel(map, panel, { footer: importBox });
   window.__layers = converted.then((list) => list.map((l) => l?.info ?? null));
+  // Sample crash dots, to judge how data reads on a theme: drawn in the theme's own data colour, sized by severity.
+  // ?sample=1 shows them at load. They are made up, scattered over the view.
+  const sampleCrashes = () => {
+    const b = map.getBounds();
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    return { type: 'FeatureCollection', features: Array.from({ length: 160 }, () => ({ type: 'Feature',
+      geometry: { type: 'Point', coordinates: [b.getWest() + rnd() * (b.getEast() - b.getWest()), b.getSouth() + rnd() * (b.getNorth() - b.getSouth())] },
+      properties: { severity: 1 + Math.floor(rnd() * rnd() * 5) } })) };
+  };
+  const showSample = (on) => {
+    const has = listLayers(map).some((l) => l.id === 'sample-crashes');
+    if (on && !has) addDataLayer(map, pointsLayer(tokens, theme.id, { id: 'sample-crashes', name: 'Sample crashes (made up)', data: sampleCrashes(),
+      radius: { by: 'severity', range: [1, 5], px: [4, 9] } }));
+    else if (on) setLayerData(map, 'sample-crashes', sampleCrashes());
+    else if (has) removeDataLayer(map, 'sample-crashes');
+  };
+  const themeBox = document.createElement('div');
+  map.getContainer().appendChild(themeBox);
+  window.__themes = mountThemePicker(themeBox, { themes: THEMES, current: theme.id,
+    sample: { label: 'Show sample crash dots', on: q.get('sample') === '1', onChange: showSample },
+    onPick: async (t) => {
+      window.__mapIdle = false;
+      const style = t.id === 'day' ? buildStyle(readTokens(), skin, styleOpts(TERRAIN)) : await themeStyleFor(t);
+      theme = t;
+      setBasemapStyle(map, style, t.id);
+      map.getContainer().dataset.mapVariant = variant; // the buttons and panels keep their light look on every theme
+      map.getContainer().dataset.mapTheme = t.id;
+      window.__theme = t.id;
+      const u = new URL(location.href);
+      if (t.id === 'day') u.searchParams.delete('theme'); else u.searchParams.set('theme', t.id);
+      history.replaceState(null, '', u);
+    } });
+  if (q.get('sample') === '1') map.once('idle', () => showSample(true));
   const bar = document.createElement('div');
   map.getContainer().appendChild(bar);
-  const measure = mountMeasureBar(map, bar, { colors: (v) => ({ color: tokens[`--map-${v}-measure`],
-    halo: tokens[`--map-${v}-label-halo`] }) });
+  const measure = mountMeasureBar(map, bar, { colors: () => ({ color: tokens[`--map-${theme.id}-measure`],
+    halo: tokens[`--map-${theme.id}-label-halo`] }) });
   Object.defineProperty(window, '__measure', { get: () => measure.current() });
 }
 if (map && pitch) map.setPitch(pitch);

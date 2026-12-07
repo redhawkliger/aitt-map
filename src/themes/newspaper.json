@@ -1,0 +1,136 @@
+{
+ "id": "newspaper",
+ "name": "Newspaper",
+ "bestFor": "Print, posters, storytelling",
+ "about": "One black ink on newsprint: hatched water, dotted parks, double-line roads, serif labels.",
+ "dark": false,
+ "effects": {
+  "noPois": true
+ },
+ "fonts": {
+  "regular": "News Serif Regular",
+  "semibold": "News Serif Bold",
+  "bold": "News Serif Bold",
+  "italic": "News Serif Italic"
+ },
+ "look": {
+  "noShields": true,
+  "buildingsFrom": 15,
+  "roads": {
+   "edge": {
+    "highway": "#1A1A1A",
+    "major": "#1A1A1A",
+    "link": "#1A1A1A",
+    "minor": "#3A3833",
+    "other": "#6B655A"
+   },
+   "edgeWidth": {
+    "highway": 1.15,
+    "major": 0.9,
+    "link": 0.75,
+    "minor": 0.6,
+    "other": 0.45
+   },
+   "far": {
+    "highway": {
+     "color": "#1A1A1A",
+     "until": 8
+    },
+    "major": {
+     "color": "#3A3833",
+     "until": 10
+    }
+   }
+  },
+  "patterns": [
+   {
+    "on": "water",
+    "kind": "hatch",
+    "ink": "#1A1A1A",
+    "minzoom": 11
+   },
+   {
+    "on": "park",
+    "kind": "dots",
+    "ink": "#1A1A1A",
+    "minzoom": 12
+   },
+   {
+    "on": "buildings",
+    "kind": "halftone",
+    "ink": "#1A1A1A",
+    "minzoom": 15
+   }
+  ],
+  "outline": {
+   "water": {
+    "color": "#1A1A1A",
+    "width": 1
+   }
+  },
+  "labels": {
+   "placeCaps": true,
+   "haloWidth": 2
+  }
+ },
+ "colors": {
+  "bg": "#F4EFE3",
+  "earth": "#F4EFE3",
+  "water": "#E3DCCB",
+  "water-label": "#111111",
+  "park": "#EEE8D9",
+  "wood": "#EAE4D4",
+  "scrub": "#F1ECDF",
+  "sand": "#F4EFE3",
+  "school": "#F0EADC",
+  "hospital": "#F0EADC",
+  "industrial": "#EDE7D8",
+  "pedestrian": "#F4EFE3",
+  "aerodrome": "#EAE4D5",
+  "runway": "#D9D2C1",
+  "pier": "#E4DDCC",
+  "building": "#E2DBCA",
+  "building-3d": "#D2CBB9",
+  "casing": "#1A1A1A",
+  "tunnel": "#E9E3D4",
+  "road-other": "#F4EFE3",
+  "road-minor": "#F4EFE3",
+  "road-link": "#F4EFE3",
+  "road-major": "#F4EFE3",
+  "road-highway": "#F4EFE3",
+  "rail": "#1A1A1A",
+  "boundary": "#3A3A3A",
+  "label-road": "#2A2A2A",
+  "label-road-major": "#111111",
+  "label-place": "#1A1A1A",
+  "label-place-major": "#000000",
+  "label-halo": "#F4EFE3",
+  "label-water": "#111111",
+  "poi": "#2A2A2A",
+  "poi-green": "#2A2A2A",
+  "poi-blue": "#2A2A2A",
+  "building-3d-top": "#B9B2A0",
+  "glow": "#F4EFE3",
+  "sky": "#EDE7D8",
+  "haze": "#F4EFE3",
+  "light": "#FFFFFF",
+  "measure": "#C62828",
+  "building-line": "#6B655A",
+  "tc-signal": "#2B333B",
+  "tc-lamp-red": "#E5352B",
+  "tc-lamp-amber": "#F0A020",
+  "tc-lamp-green": "#13B67A",
+  "tc-stop": "#C4261B",
+  "tc-white": "#FFFFFF",
+  "tc-crossing": "#F4EFE3",
+  "tc-bike": "#2E9B62",
+  "tc-bus": "#1F5FAD",
+  "tc-label": "#2A2A2A",
+  "ramp-1": "#E3A892",
+  "ramp-2": "#D68468",
+  "ramp-3": "#C76045",
+  "ramp-4": "#B03A26",
+  "ramp-5": "#8E1F16",
+  "ramp-6": "#5E0F0C"
+ }
+}

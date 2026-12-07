@@ -179,8 +179,31 @@ export function setBasemapVariant(map, variant) {
     e.layers = e.restyle(variant);
     for (const l of e.layers) fresh.set(l.id, withSettings(e, l));
   }
+  swapStyle(map, r.styleFor(variant), variant, entries, fresh);
+}
+
+/**
+ * Swap the base map for another finished style (a theme), keeping every data layer. `variant` is the name the data
+ * layers restyle to: their colours come from the tokens of that name (themeTokens). Unlike setBasemapVariant this
+ * needs no useBasemap, so the panel shows no style switch of its own.
+ */
+export function setBasemapStyle(map, style, variant) {
+  const r = reg(map);
+  for (const e of r.entries.values()) if (!e.added && e.restyle) e.layers = e.restyle(variant);
+  const entries = [...r.entries.values()].filter((e) => e.added);
+  const fresh = new Map();
+  for (const e of entries) {
+    if (!e.restyle) continue;
+    e.layers = e.restyle(variant);
+    for (const l of e.layers) fresh.set(l.id, withSettings(e, l));
+  }
+  swapStyle(map, style, variant, entries, fresh);
+}
+
+function swapStyle(map, style, variant, entries, fresh) {
+  const r = reg(map);
   const dataIds = new Set(entries.flatMap((e) => e.layers.map((l) => l.id)));
-  map.setStyle(r.styleFor(variant), {
+  map.setStyle(style, {
     transformStyle: (prev, next) => {
       const carried = prev.layers.filter((l) => dataIds.has(l.id)).map((l) => fresh.get(l.id) ?? l);
       const sources = { ...next.sources };
