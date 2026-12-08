@@ -249,3 +249,16 @@ use one), county route (M1-6) and a plain sign for the rest. They are our own SV
 in the browser at four times screen size; no sprite files. `shieldSvg(kind, size)` gives one as an SVG for a legend or a
 report, and `shieldKind(network)` says which kind a route is. Pass `stateShields: false` to the style builder to use
 the generic state circle everywhere.
+
+**Shields keep clear of data.** A shield is never drawn on top of a point of a data layer marked `shieldsAvoid`:
+
+```js
+addDataLayer(map, { id: 'crashes', name: 'Crashes', group: 'data', source, layers, shieldsAvoid: true });
+```
+
+`pointsLayer()` sets it for you (`shieldsAvoid: false` turns it off). For icons, give the clear area in pixels:
+`shieldsAvoid: { size: 24 }`. How it works: the map adds one invisible, always-placed marker under each point, just
+above the shield layer, so MapLibre's label collision keeps shields off it; and while such a layer is showing, the
+shields get spare spots along each road, so a blocked shield reappears at the nearest clear spot. A map with no marked
+layer is not changed at all. Lake, sea and river names, one-way arrows and house numbers also keep clear of marked
+points; street and place names do not. Where points cover every spot of a road on screen, that road shows no shield.

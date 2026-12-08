@@ -1,6 +1,6 @@
 # Map themes: short PRD
 
-Date: 6 December 2026. Revised 7 December 2026 after the owner's review (see "Revision 1"). Branch: `themes` (local only).
+Date: 6 December 2026. Revised 7 December 2026 after the owner's review (see "Revision 1" to "Revision 3"). Branch: `themes` (local only).
 
 ## Why
 
@@ -71,6 +71,42 @@ US route from a state route at a glance, on screen and on paper.
 - **Day changes in this one way.** Rule 1 now reads: Day is unchanged except for the shared route shields.
   The four apps stay on package 1.0.0 and do not change.
 
+## Revision 3 (7 December 2026, asked for by the owner): shields keep clear of data
+
+**Newspaper keeps its full-colour shields.** It is not switched to a black-line version.
+
+**The rule.** A route shield must not sit on top of a data point from an app, such as a red crash dot.
+Shields are placed where no data object sits. Rule 11 below.
+
+**How it works.**
+
+- MapLibre only keeps *labels* (symbol layers) apart from each other. A layer of plain dots (a circle layer) is
+  invisible to that check, so a shield can land on a dot.
+- **Keep-clear markers.** For every data layer an app marks, the map adds a hidden twin: one invisible marker
+  under each point, the size of the dot. The marker is a label as far as MapLibre is concerned, is always placed,
+  and is placed just before the shields. A shield that would touch one is not drawn there.
+- **Spare spots.** A blocked shield cannot literally slide: MapLibre fixes the possible shield spots along a road
+  in advance. So while a marked layer is on the map, the shields get a second set of spots, about every 60 px
+  along each road. A spare spot is used only when it is 10 px clear of dots, of other shields and of names. The
+  effect is the one asked for: the shield moves along the road to the nearest clear spot.
+- **Why this way.** The other option was to draw every app's points as label layers. That would force each app to
+  redraw its data our way (dots, clusters, heat maps are all drawn differently). The hidden twin works the same for
+  every app, whatever the app draws, and the app's own layer is not touched.
+- **One switch for the apps.** `addDataLayer(map, { ..., shieldsAvoid: true })`. `pointsLayer()` (the ready-made
+  dots the apps use) sets it by default; `shieldsAvoid: false` turns it off. `shieldsAvoid: { size: 24 }` gives the
+  clear area in pixels for points that are not plain dots (icons).
+- **Points only.** Lines and areas are not marked: a corridor line drawn along a freeway would remove every shield
+  on that freeway.
+- **All five themes** share it: it lives in the shared layer code, not in a theme file.
+- **Speed.** Nothing is added to a map with no marked data layer: the base style is the same, byte for byte, so the
+  first view does not change. The markers and the spare spots are added only when a marked layer is switched on.
+- **Side effect, accepted.** MapLibre has one shared collision check, so the few label kinds placed after the shields
+  also keep clear of marked points: lake and sea names, river names, one-way arrows and house numbers.
+  Street names and place names are placed before the shields and are not affected.
+- **What it cannot do.** Where dots are packed so densely that a road has no clear spot on screen, that road shows
+  no shield there. The dot wins; the shield comes back when the reader zooms in or the layer is switched off.
+  The report says where this happens.
+
 ## Rules
 
 1. **Day does not change**, except for the shared route shields (revision 2). The Day style a theme build produces must be identical to the Day skin's style. A test proves it.
@@ -87,6 +123,8 @@ US route from a state route at a glance, on screen and on paper.
 8. **Newspaper is our own design.** No Esri style files, fonts, icons or name. It shows the shared colour shields (revision 2). Fonts are open-licence (OFL).
 9. **The four apps do not change.** They stay on Day and on package 1.0.0.
 10. **The base stays quiet under data.** No saturated hues in any base map but Day's. A test measures it. Route shields are the exception: signs keep their real colours.
+
+11. **Shields keep clear of data.** No route shield is drawn on top of a point of a data layer marked `shieldsAvoid`. The app's dot always wins the spot.
 
 ## Out of scope
 
@@ -115,6 +153,7 @@ US route from a state route at a glance, on screen and on paper.
 7. In a browser: the picker shows five themes with tags (no Pop); picking each one draws it with no errors; Day's saved pictures still match.
 8. The existing unit tests and the Day browser tests still pass.
 10. Shields: each kind of route gets its own shape; the shapes are our own SVGs; all four themes use the same set; state shields can be switched off.
+11. Shields and data: with sample crash dots on, no shield overlaps a dot at city, corridor and street zoom, in every theme; with the layer off or unmarked the base style is unchanged; a dense cluster removes shields rather than covering dots.
 9. No base-map colour of Grayscale, Planning, Newspaper or Topo is a saturated hue; Topo has no red or pink.
 
 ## Deliverables

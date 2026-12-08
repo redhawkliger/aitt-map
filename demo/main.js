@@ -101,10 +101,12 @@ if (map) {
   const showSample = (on) => {
     const has = listLayers(map).some((l) => l.id === 'sample-crashes');
     if (on && !has) addDataLayer(map, pointsLayer(tokens, theme.id, { id: 'sample-crashes', name: 'Sample crashes (made up)', data: sampleCrashes(),
-      radius: { by: 'severity', range: [1, 5], px: [4, 9] } }));
+      radius: { by: 'severity', range: [1, 5], px: [4, 9] }, shieldsAvoid: q.get('shieldsAvoid') !== '0' }));
     else if (on) setLayerData(map, 'sample-crashes', sampleCrashes());
     else if (has) removeDataLayer(map, 'sample-crashes');
   };
+  // For the browser tests: put made-up dots on the map the way an app does (pointsLayer, in the current theme's colours).
+  window.__data = { add: (o) => addDataLayer(map, pointsLayer(tokens, theme.id, o)), remove: (id) => removeDataLayer(map, id) };
   const themeBox = document.createElement('div');
   map.getContainer().appendChild(themeBox);
   window.__themes = mountThemePicker(themeBox, { themes: THEMES, current: theme.id,

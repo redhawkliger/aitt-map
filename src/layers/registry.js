@@ -3,6 +3,7 @@
  * Each has an id, a name, a group, one or more sources and MapLibre layers, and can be switched on/off and made
  * see-through. Photo layers can also be faded: lightened and softened, for report backgrounds.
  */
+import { GUARD_IMAGE, SHIELD_LAYER, SPARE_LAYER, guardImage, guardLayers, isGuard, spareShieldLayer, arrangeGuards } from './guard.js';
 
 export class LayerExistsError extends Error {
   constructor(id) { super(`A map layer with id "${id}" already exists`); this.name = 'LayerExistsError'; }
@@ -41,6 +42,7 @@ const fadePaint = (fade) => ({ 'raster-brightness-min': 0.55 * fade, 'raster-sat
 
 function applyOpacity(map, entry) {
   for (const l of entry.layers) {
+    if (isGuard(l)) continue; // invisible already; it must stay placed while the layer shows at all
     for (const p of OPACITY_PROPS[l.type] ?? []) {
       const base = typeof l.paint?.[p] === 'number' ? l.paint[p] : 1;
       map.setPaintProperty(l.id, p, base * entry.opacity);
@@ -54,22 +56,48 @@ function applyFade(map, entry) {
   }
 }
 function applyVisible(map, entry) {
-  for (const l of entry.layers) map.setLayoutProperty(l.id, 'visibility', entry.visible ? 'visible' : 'none');
+  for (const l of entry.layers) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', entry.visible ? 'visible' : 'none');
+}
+
+// Shields keep clear of data (guard.js). The hidden twins go just above the shield layer; the spare shield spots
+// exist only while a marked layer is showing, so a map without one keeps its style unchanged.
+function layerAbove(map, id) {
+  const ls = map.getStyle().layers;
+  return ls[ls.findIndex((l) => l.id === id) + 1]?.id;
+}
+function syncSpare(map) {
+  if (!map.getLayer(SHIELD_LAYER)) return;
+  const want = [...reg(map).entries.values()].some((e) => e.added && e.visible && e.layers.some((l) => isGuard(l) && map.getLayer(l.id)));
+  if (want && !map.getLayer(SPARE_LAYER)) map.addLayer(spareShieldLayer(map.getStyle().layers.find((l) => l.id === SHIELD_LAYER)), SHIELD_LAYER);
+  else if (!want && map.getLayer(SPARE_LAYER)) map.removeLayer(SPARE_LAYER);
+}
+function ensureGuardImage(map) {
+  const img = guardImage(GUARD_IMAGE);
+  if (!map.hasImage(GUARD_IMAGE)) map.addImage(GUARD_IMAGE, { width: img.width, height: img.height, data: img.data });
 }
 
 /**
  * @param {import('maplibre-gl').Map} map
  * @param {{id: string, name: string, group: 'basemap'|'data'|'imagery', source?: object,
  *          sources?: Record<string, object>, layers: object[], visible?: boolean, opacity?: number, fade?: number,
- *          restyle?: (variant: string) => object[], under?: 'labels', removable?: boolean}} spec
+ *          restyle?: (variant: string) => object[], under?: 'labels', removable?: boolean,
+ *          shieldsAvoid?: boolean|{size?: number}}} spec
  *        source: one source, added under the layer's id. sources: several, by their own ids, for one switch that
  *        draws from more than one place (e.g. statewide imagery with crisp local photos on top).
  *        restyle: rebuild the layers for another style variant (its colours), used by setBasemapVariant.
  *        under: 'labels' draws the layer under the map's own names (as photos are), so names stay readable and
  *        win the space over the layer's labels. removable: the panel shows a remove button (removeDataLayer).
+ *        shieldsAvoid: route shields are never drawn on top of this layer's points; a blocked shield moves along
+ *        its road to a clear spot. { size } gives the clear area in pixels for points that are not plain dots.
  */
-export function addDataLayer(map, { id, name, group, source, sources, layers, visible = true, opacity = 1, fade = 0, restyle, under, removable = false }) {
+export function addDataLayer(map, { id, name, group, source, sources, layers, visible = true, opacity = 1, fade = 0, restyle, under, removable = false, shieldsAvoid = false }) {
   const r = reg(map);
+  if (shieldsAvoid) {
+    const own = restyle;
+    const guarded = (ls) => [...ls, ...guardLayers(ls, shieldsAvoid)];
+    layers = guarded(layers);
+    if (own) restyle = (v) => guarded(own(v));
+  }
   const srcs = sources ?? { [id]: source };
   if (r.entries.has(id)) throw new LayerExistsError(id);
   if (!GROUPS.includes(group)) throw new Error(`Unknown layer group "${group}"`);
@@ -83,6 +111,7 @@ export function addDataLayer(map, { id, name, group, source, sources, layers, vi
   // A hidden layer costs nothing (no file opened, nothing to wait for) until it is first switched on.
   if (entry.visible) mount(map, entry); // throws on a bad spec, before anything is registered
   r.entries.set(id, entry);
+  syncSpare(map);
   changed(map);
 }
 
@@ -90,7 +119,10 @@ function mount(map, entry) {
   const before = entry.under ? firstLabelId(map) : undefined;
   try {
     for (const [sid, src] of Object.entries(entry.sources)) map.addSource(sid, src);
-    for (const l of entry.layers) map.addLayer(l, before);
+    for (const l of entry.layers) {
+      if (!isGuard(l)) map.addLayer(l, before);
+      else if (map.getLayer(SHIELD_LAYER)) { ensureGuardImage(map); map.addLayer(l, layerAbove(map, SHIELD_LAYER)); }
+    }
   } catch (err) {
     for (const l of entry.layers) if (map.getLayer(l.id)) map.removeLayer(l.id);
     for (const sid of Object.keys(entry.sources)) if (map.getSource(sid)) map.removeSource(sid);
@@ -127,6 +159,7 @@ export function removeDataLayer(map, id) {
     for (const sid of Object.keys(e.sources)) if (map.getSource(sid)) map.removeSource(sid);
   }
   reg(map).entries.delete(id);
+  syncSpare(map);
   changed(map);
 }
 
@@ -134,6 +167,7 @@ export function setLayerVisible(map, id, visible) {
   const e = entryOf(map, id);
   e.visible = !!visible;
   if (!e.added) { if (e.visible) mount(map, e); } else applyVisible(map, e);
+  syncSpare(map);
   changed(map);
 }
 
@@ -206,6 +240,8 @@ function swapStyle(map, style, variant, entries, fresh) {
   map.setStyle(style, {
     transformStyle: (prev, next) => {
       const carried = prev.layers.filter((l) => dataIds.has(l.id)).map((l) => fresh.get(l.id) ?? l);
+      // Hidden twins that were left out of the old style (it had no shields) come back with the new one.
+      for (const e of entries) for (const l of e.layers) if (isGuard(l) && !prev.layers.some((p) => p.id === l.id)) carried.push(withSettings(e, l));
       const sources = { ...next.sources };
       for (const e of entries) for (const [sid, src] of Object.entries(e.sources)) sources[sid] = prev.sources[sid] ?? src;
       const imagery = carried.filter((l) => entries.find((e) => e.under && e.layers.some((x) => x.id === l.id)));
@@ -213,9 +249,13 @@ function swapStyle(map, style, variant, entries, fresh) {
       const layers = [...next.layers];
       const at = layers.findIndex((l) => l.type === 'symbol');
       layers.splice(at < 0 ? layers.length : at, 0, ...imagery);
-      return { ...next, sources, layers: [...layers, ...rest] };
+      const shown = new Set(entries.filter((e) => e.visible).flatMap((e) => e.layers.map((l) => l.id)));
+      const all = [...layers, ...rest];
+      // Twins go just above the shields, spare shield spots just under them; hidden twins need no spare spots.
+      return { ...next, sources, layers: arrangeGuards(all, { spare: all.some((l) => isGuard(l) && shown.has(l.id)) }) };
     },
   });
+  if (entries.some((e) => e.layers.some(isGuard))) map.once('styledata', () => { try { ensureGuardImage(map); } catch { /* the image resolver adds it */ } });
   r.variant = variant;
   const c = map.getContainer();
   if (c?.dataset) c.dataset.mapVariant = variant;

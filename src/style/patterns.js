@@ -4,6 +4,7 @@
  * makes it the first time it is missing (installPatterns). The background is see-through: the fill colour under
  * the pattern is the paper.
  */
+import { guardImage } from '../layers/guard.js';
 import { shieldImage, shieldName, SHIELD_KINDS } from './shields.js';
 
 export const PATTERN_KINDS = ['hatch', 'rule45', 'dots'];
@@ -43,7 +44,7 @@ export function installPatterns(map) {
   const drawn = new Map(); // each image is drawn once, however often the map asks
   const make = (id) => {
     if (map.hasImage(id)) return;
-    if (!drawn.has(id)) drawn.set(id, patternImage(id) ?? shieldImage(id));
+    if (!drawn.has(id)) drawn.set(id, patternImage(id) ?? shieldImage(id) ?? guardImage(id));
     const img = drawn.get(id);
     if (img) map.addImage(id, { width: img.width, height: img.height, data: img.data }, { pixelRatio: img.pixelRatio });
   };

@@ -105,3 +105,66 @@ test('state shields can be switched off: California falls back to the generic st
   expect(rule).not.toContain('"ca"');
   expect(rule).not.toContain('"box"');
 });
+
+// Shields keep clear of data (docs/themes-prd.md, revision 3): no route shield on top of a crash dot, on any theme.
+test('route shields keep clear of crash dots on every theme, and move to a clear spot', async ({ page }) => {
+  test.slow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const settle = () => page.evaluate(() => new Promise((res) => { const m = window.__map; m.once('idle', () => setTimeout(res, 1200)); m.triggerRepaint(); }));
+  // dots under a shield, the shields on screen (counted on a 12 px grid), and the style's layer ids
+  const look = () => page.evaluate(() => {
+    const map = window.__map;
+    const ls = ['roads_shields', 'roads_shields_spare'].filter((l) => map.getLayer(l));
+    let under = 0;
+    window.__dots.forEach((p, i) => { const q = map.project(p); const r = 4 + (i % 5) * 1.25 + 1.5; if (map.queryRenderedFeatures([[q.x - r, q.y - r], [q.x + r, q.y + r]], { layers: ls }).length) under += 1; });
+    let cells = 0;
+    for (let y = 0; y < 720; y += 12) for (let x = 0; x < 1280; x += 12) if (map.queryRenderedFeatures([[x + 3, y + 3], [x + 9, y + 9]], { layers: ls }).length) cells += 1;
+    return { under, cells, ids: map.getStyle().layers.map((l) => l.id) };
+  });
+  const add = (shieldsAvoid) => page.evaluate((shieldsAvoid) => window.__data.add({ id: 't', name: 'Test crashes', shieldsAvoid, radius: { by: 'severity', range: [1, 5], px: [4, 9] },
+    data: { type: 'FeatureCollection', features: window.__dots.map((p, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { severity: 1 + (i % 5) } })) } }), shieldsAvoid);
+  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+    await page.goto('about:blank');
+    await page.goto(SAN_JOSE.replace('#', `&theme=${id}#`));
+    await ready(page);
+    // made-up crashes where crashes happen: 220 points along the freeways and main roads in view
+    await page.evaluate(() => {
+      const map = window.__map;
+      let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const pts = [];
+      for (const f of map.querySourceFeatures('basemap', { sourceLayer: 'roads', filter: ['in', ['get', 'kind'], ['literal', ['highway', 'major_road']]] })) {
+        const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+        for (const l of lines) for (let i = 0; i + 1 < l.length; i++) { const t = rnd(); pts.push([l[i][0] + t * (l[i + 1][0] - l[i][0]), l[i][1] + t * (l[i + 1][1] - l[i][1])]); }
+      }
+      const b = map.getBounds();
+      window.__dots = pts.filter((p) => b.contains(p)).sort(() => rnd() - 0.5).slice(0, 220);
+    });
+    const plain = await look();
+    await add(false); await settle();
+    const unmarked = await look();
+    expect(unmarked.under, `${id}: without the rule, shields do land on dots (the test bites)`).toBeGreaterThan(0);
+    expect(unmarked.ids, `${id}: an unmarked layer adds nothing to the base style`).toEqual([...plain.ids, 't-points']);
+    await page.evaluate(() => window.__data.remove('t'));
+    await add(true); await settle();
+    const marked = await look();
+    expect(marked.under, `${id}: no shield on a dot`).toBe(0);
+    expect(marked.ids).toContain('roads_shields_spare');
+    expect(marked.ids[marked.ids.indexOf('roads_shields') + 1]).toBe('t-points-keep-clear');
+    // spare spots: more shields than the rule alone would leave
+    await page.evaluate(() => window.__map.setLayoutProperty('roads_shields_spare', 'visibility', 'none')); await settle();
+    const noSpare = await look();
+    expect(marked.cells, `${id}: blocked shields come back at clear spots`).toBeGreaterThan(noSpare.cells);
+    await page.evaluate(() => window.__data.remove('t')); await settle();
+    expect((await look()).ids, `${id}: taking the layer off puts the base style back`).toEqual(plain.ids);
+  }
+  // a theme swap keeps the rule
+  await add(true);
+  await page.getByRole('button', { name: /Theme: Topo/ }).click();
+  await page.getByRole('radiogroup', { name: 'Map theme' }).getByRole('radio').filter({ hasText: 'Grayscale' }).first().click();
+  await ready(page); await settle();
+  const swapped = await look();
+  expect(swapped.under).toBe(0);
+  expect(swapped.ids).toContain('roads_shields_spare');
+  expect(errors).toEqual([]);
+});
