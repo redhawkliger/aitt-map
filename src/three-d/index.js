@@ -9,6 +9,9 @@ export const SOFT_MASSING = { wall: '#D7DBE0', roof: '#E9ECEF', shade: '#C3C9D0'
   // shaded east face the colour that was asked for (about #C3C9D0 against #D7DBE0 walls).
   light: { anchor: 'map', position: [1.5, 315, 55], color: '#FFFFFF', intensity: 0.1 }, lightAsked: 0.4, hillShadow: '#AEB6BF',
   sky: '#DCE6F0', haze: '#ECEEF0', pitch: 55, maxPitch: 60 };
+import { raiseLines } from './raised-lines.js';
+
+export { raiseLines };
 export const BUILDINGS_SOURCE = 'buildings-3d';
 export const BUILDINGS_ATTRIBUTION = '<a href="https://overturemaps.org">© Overture Maps Foundation</a>';
 const L = SOFT_MASSING;
@@ -49,9 +52,10 @@ export function threeDStyle(dayStyle, { buildingsUrl, terrainUrl = null, terrain
     ...(terrainUrl ? { terrain: { source: 'terrain-3d', exaggeration: 1 } } : {}) };
 }
 
-/** Tilt into the 3D view (55 degrees; the map allows up to 60). */
+/** Tilt into the 3D view (55 degrees; the map allows up to 60), and keep data lines drawn above the buildings. */
 export function enter3D(map, { animate = true } = {}) {
   map.setMaxPitch(L.maxPitch);
+  raiseLines(map); // data lines stay visible above the buildings (raised-lines.js)
   if (map.getPitch() < 1) map[animate ? 'easeTo' : 'jumpTo']({ pitch: L.pitch, duration: 600 });
 }
 

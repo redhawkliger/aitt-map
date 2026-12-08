@@ -99,7 +99,14 @@ The owner's rule: having this theme must not slow anything down. "It should be l
 - Buildings fade in from zoom 14.5 to 15.5. Picking 3D tilts to 55 degrees; the most is 60.
 - Ground: Mapterhorn, no exaggeration, very light hill shading (shadow `#AEB6BF`). Buildings sit on slopes.
 - Labels, crash dots and data layers draw above buildings.
-  **Known gap:** with the 3D ground on, MapLibre hides line layers behind buildings. Open decision for the owner.
+- **Raised lines (owner's decision, 8 December 2026).** With the 3D ground on, MapLibre lays a line on the ground and
+  draws the buildings over it, so a route line vanishes behind them. The hills stay on, and every GeoJSON line layer
+  (the apps' data lines) is drawn once more after the buildings: it follows the ground and is never hidden by a
+  building. Basemap roads are not raised. MapLibre's own copy stays on the map, invisible, so clicks and the layer
+  panel work as before. This is part of the 3D code and loads with it (`src/three-d/raised-lines.js`).
+  Limits: the line is drawn over buildings even where it runs behind them (the same as on flat ground); line ends are
+  square, not round; colour and width rules by `match`, `step` and linear `interpolate` are followed, other
+  expressions fall back to a plain colour and width; dashed lines are drawn solid.
 - On every theme: Ctrl-drag or right-drag rotates and tilts, two fingers on touch, the compass resets north-up and flat.
 - The tile file holds zoom 14 and 15 only (not 13): buildings do not show before zoom 14.5.
 

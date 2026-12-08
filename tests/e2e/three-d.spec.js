@@ -69,21 +69,75 @@ test('at 60 degrees and turned, crash dots stay visible above the buildings, and
   await page.waitForFunction(() => Math.abs(window.__map.getBearing()) < 0.01 && window.__map.getPitch() < 0.01, null, { timeout: 10_000 });
 });
 
-test('a route line shows above the buildings on flat ground (with 3D ground on, MapLibre hides it: see the report)', async ({ page }) => {
+const LINE = `(() => { const c = window.__map.getCenter(); window.__data.line({ id: 'route', name: 'Route', width: 5, data: { type: 'Feature', properties: {}, geometry: { type: 'LineString',
+  coordinates: [[c.lng - 0.006, c.lat - 0.004], [c.lng - 0.002, c.lat - 0.001], [c.lng + 0.002, c.lat + 0.0005], [c.lng + 0.006, c.lat + 0.004]] } } }); })()`;
+const DOTS = `(() => { const c = window.__map.getCenter(); let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  window.__data.add({ id: 'crashes', name: 'Crashes', shieldsAvoid: false, radius: 8, data: { type: 'FeatureCollection', features: Array.from({ length: 70 }, () => ({ type: 'Feature', properties: {},
+    geometry: { type: 'Point', coordinates: [c.lng + (rnd() - 0.5) * 0.012, c.lat + (rnd() - 0.5) * 0.009] } })) } }); })()`;
+// Share of the data-coloured pixels that stay in view when the buildings are drawn. `base` is the same count taken
+// before the data was added (the map has a few blue signs of its own), and is taken off.
+const counts = async (page) => {
+  await buildings(page, 'visible'); await settle(page);
+  const withB = await bluePixels(page);
+  await buildings(page, 'none'); await settle(page);
+  const without = await bluePixels(page);
+  await buildings(page, 'visible'); await settle(page);
+  return { withB, without };
+};
+const shareVisible = async (page, base = { withB: 0, without: 0 }) => {
+  const c = await counts(page);
+  return { share: (c.withB - base.withB) / (c.without - base.without), without: c.without - base.without };
+};
+
+test('with 3D ground on, a route line is drawn above the buildings: at 60 degrees and turned it stays in view, with crash dots on', async ({ page }) => {
   test.slow();
-  const share = async (ground) => {
+  for (const [name, hash, least] of [['downtown', `${SF}/135/60`, 1500], ['hillside', '#16.2/37.8010/-122.4180/40/60', 1500]]) {
     await page.goto('about:blank');
-    await page.goto(`${Q}&3d=1&ground=${ground}${SF}/135/60`);
+    await page.goto(`${Q}&3d=1${hash}`);
     await ready(page);
-    await page.evaluate(() => { const c = window.__map.getCenter(); window.__data.line({ id: 'route', name: 'Route', width: 5, data: { type: 'Feature', properties: {}, geometry: { type: 'LineString',
-      coordinates: [[c.lng - 0.006, c.lat - 0.004], [c.lng - 0.002, c.lat - 0.001], [c.lng + 0.002, c.lat + 0.0005], [c.lng + 0.006, c.lat + 0.004]] } } }); });
-    await settle(page);
-    const withB = await bluePixels(page);
-    await buildings(page, 'none'); await settle(page);
-    return withB / await bluePixels(page);
-  };
-  expect(await share('0')).toBeGreaterThan(0.95);
-  test.info().annotations.push({ type: 'route line visible with 3D ground', description: `${Math.round(100 * await share('1'))}%` });
+    expect(await page.evaluate(() => !!window.__map.getTerrain()), 'the hills are on').toBe(true);
+    const base = await counts(page);
+    await page.evaluate(LINE); await settle(page);
+    expect(await page.evaluate(() => window.__map.getLayersOrder().filter((id) => id.startsWith('route'))), name).toEqual(['route-lines', 'route-lines-raised']);
+    const line = await shareVisible(page, base);
+    expect(line.without, `${name}: the line is drawn`).toBeGreaterThan(least);
+    expect(line.share, `${name}: no part of the route line is hidden behind a building`).toBeGreaterThan(0.97);
+    test.info().annotations.push({ type: `route line visible, ${name}`, description: `${Math.round(1000 * line.share) / 10}%` });
+    await page.evaluate(DOTS); await settle(page);
+    expect(await page.evaluate(() => window.__map.getLayersOrder().indexOf('crashes-points') > window.__map.getLayersOrder().indexOf('route-lines-raised')), 'dots stay above the line').toBe(true);
+    const both = await shareVisible(page, base);
+    expect(both.share, `${name}: line and dots together`).toBeGreaterThan(0.97);
+    // the panel still works on the raised line: off, on, and half see-through
+    const px = async (fn) => { await page.evaluate(fn); await settle(page); return bluePixels(page); };
+    await px(() => window.__data.show('crashes', false));
+    const full = await bluePixels(page);
+    expect(await px(() => window.__data.show('route', false)), 'only the blue signs of the map are left').toBe(base.withB);
+    expect(await px(() => window.__data.show('route', true))).toBeGreaterThan(full * 0.98);
+  }
+});
+
+test('raised lines belong to 3D ground only: flat ground and the flat map draw the line the normal way, and nothing is left behind', async ({ page }) => {
+  test.slow();
+  await page.goto(`${Q}&3d=1&ground=0${SF}/135/60`);
+  await ready(page);
+  const base = await counts(page);
+  await page.evaluate(LINE); await settle(page);
+  expect(await page.evaluate(() => window.__map.getLayersOrder().filter((id) => id.startsWith('route')))).toEqual(['route-lines']);
+  expect((await shareVisible(page, base)).share).toBeGreaterThan(0.95);
+  // 3D ground on, with a line layer that has no restyle of its own; then the button off
+  await page.goto('about:blank');
+  await page.goto(`${Q}&3d=1${SF}/135/60`);
+  await ready(page);
+  await page.evaluate(LINE);
+  await page.evaluate(() => { const c = window.__map.getCenter();
+    window.__data.raw({ id: 'plain', name: 'Plain', group: 'data', source: { type: 'geojson', data: { type: 'LineString', coordinates: [[c.lng - 0.004, c.lat + 0.003], [c.lng + 0.004, c.lat - 0.003]] } },
+      layers: [{ id: 'plain-line', type: 'line', source: 'plain', paint: { 'line-color': '#1f5fbf', 'line-width': 5 } }] }); });
+  await settle(page);
+  expect(await page.evaluate(() => window.__map.getLayersOrder().filter((id) => id.endsWith('-raised')))).toEqual(['route-lines-raised', 'plain-line-raised']);
+  await press3D(page);
+  const flat = await page.evaluate(() => { const m = window.__map; return { raised: m.getLayersOrder().filter((id) => id.endsWith('-raised')), blur: ['route-lines', 'plain-line'].map((id) => m.getPaintProperty(id, 'line-blur') ?? 0), pitch: m.getPitch() }; });
+  expect(flat).toEqual({ raised: [], blur: [0, 0], pitch: 0 });
+  expect(await bluePixels(page), 'both lines are drawn on the flat map').toBeGreaterThan(3000);
 });
 
 test('buildings stand on the hillside: the ground under them is high, and they are raised from it', async ({ page }) => {

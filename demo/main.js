@@ -116,7 +116,17 @@ if (map) {
   };
   // For the browser tests: put made-up dots on the map the way an app does (pointsLayer, in the current theme's colours).
   window.__data = { add: (o) => addDataLayer(map, pointsLayer(tokens, theme.dataVariant ?? theme.id, o)), remove: (id) => removeDataLayer(map, id),
-    line: (o) => addDataLayer(map, linesLayer(tokens, theme.dataVariant ?? theme.id, o)) };
+    line: (o) => addDataLayer(map, linesLayer(tokens, theme.dataVariant ?? theme.id, o)),
+    raw: (spec) => addDataLayer(map, spec), show: (id, on) => setLayerVisible(map, id, on) };
+  // ?sample=1: made-up crash dots and two route lines round the centre of the view, for showing the map with data on.
+  if (q.get('sample') === '1') {
+    const c = map.getCenter(); let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const route = (id, name, pts) => window.__data.line({ id, name, width: 5, data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => [c.lng + x, c.lat + y]) } } });
+    route('sample-route-a', 'Route A (sample)', [[-0.006, -0.004], [-0.002, -0.001], [0.002, 0.0005], [0.006, 0.004]]);
+    route('sample-route-b', 'Route B (sample)', [[-0.005, 0.0035], [-0.001, 0.0015], [0.001, -0.002], [0.0045, -0.0035]]);
+    window.__data.add({ id: 'sample-crashes', name: 'Crashes (sample)', radius: { by: 'severity', range: [1, 5], px: [5, 10] }, data: { type: 'FeatureCollection',
+      features: Array.from({ length: 70 }, (_, i) => ({ type: 'Feature', properties: { severity: 1 + (i % 5) }, geometry: { type: 'Point', coordinates: [c.lng + (rnd() - 0.5) * 0.012, c.lat + (rnd() - 0.5) * 0.009] } })) } });
+  }
   // The 3D button (Day only for now; themes without 3D do not show it): tilt, raised buildings and real ground on the
   // current map. Press again for the flat map. Nothing of 3D is fetched before the first press.
   let on3D = start3D;
