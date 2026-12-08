@@ -10,7 +10,7 @@ export { SKINS, checkSkin, useSkin, loadSkin, skinStyle, lintStyle, contrast } f
 export { addDataLayer, removeDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, setBasemapStyle, useBasemap, basemapVariant, setLayerData,
   LayerExistsError } from './layers/registry.js';
 export { THEMES, themeStyle, useTheme, checkTheme, themeTokens } from './style/theme.js';
-export { THEME_3D, load3D } from './themes/three-d.js';
+export { load3D, THEMES_WITH_3D } from './themes/three-d.js';
 export { mountThemePicker } from './themes/picker.js';
 export { shieldSvg, shieldKind, shieldStats, SHIELD_KINDS } from './style/shields.js';
 export { contourTiles } from './terrain/contours.js';

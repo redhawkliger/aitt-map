@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// The 3D theme (docs/3d-prd.md). Buildings: the Bay Area file from scripts/3d/build-tiles.py.
+// The 3D button (docs/3d-prd.md): 3D is a view of the Day map, not a theme. Buildings: the Bay Area file from scripts/3d/build-tiles.py.
 const Q = '/demo/?basemap=/data/us/pieces.json&photon=off&buildings=/data/buildings-3d-bayarea.pmtiles';
 const SF = '#15.8/37.7900/-122.4010';
 const ready = (page) => page.waitForFunction(() => window.__mapIdle === true, null, { timeout: 120_000 });
@@ -11,10 +11,9 @@ const bluePixels = (page) => page.evaluate(() => new Promise((res) => { const m 
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 80 && px[i + 1] > 60 && px[i + 1] < 130 && px[i + 2] > 140) n += 1; res(n); });
   m.triggerRepaint(); }));
 const buildings = (page, v) => page.evaluate((v) => { for (const l of ['buildings-3d', 'buildings-3d-roof']) window.__map.setLayoutProperty(l, 'visibility', v); }, v);
-const pick = async (page, from, to) => { await page.getByRole('button', { name: new RegExp(`Theme: ${from}`) }).click();
-  await page.getByRole('radiogroup', { name: 'Map theme' }).locator(`[data-theme="${to}"]`).click(); await ready(page); await settle(page); };
+const press3D = async (page) => { await page.locator('.aitt-3d-toggle').click(); await ready(page); await settle(page); };
 
-test('Day and the other themes fetch nothing of 3D; picking 3D fetches it, tilts to 55, and leaving puts the flat map back', async ({ page }) => {
+test('nothing of 3D loads before the button is pressed; pressing it raises the buildings and tilts to 55; pressing again puts the flat map back', async ({ page }) => {
   test.slow();
   const seen = [];
   page.on('request', (r) => seen.push(new URL(r.url()).pathname)); // the path only: the page's own address names the buildings file
@@ -26,6 +25,7 @@ test('Day and the other themes fetch nothing of 3D; picking 3D fetches it, tilts
     expect(seen.filter((u) => /buildings-3d/.test(u) || CODE.test(u)), `${id}: no 3D code or buildings`).toEqual([]);
     if (id !== 'topo') expect(seen.filter((u) => u.includes('/data/us/terrain/')), `${id}: no terrain data`).toEqual([]);
     expect(await page.evaluate(() => window.__map.getStyle().layers.some((l) => l.type === 'fill-extrusion'))).toBe(false);
+    if (id !== 'day') await expect(page.locator('.aitt-3d-toggle'), `${id}: no 3D button yet`).toBeHidden();
     seen.length = 0;
   }
   await page.goto('about:blank');
@@ -33,14 +33,18 @@ test('Day and the other themes fetch nothing of 3D; picking 3D fetches it, tilts
   await ready(page);
   const dayIds = await page.evaluate(() => window.__map.getStyle().layers.map((l) => l.id));
   seen.length = 0;
-  await pick(page, 'Day', '3d');
+  await expect(page.locator('.aitt-3d-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-theme="3d"]')).toHaveCount(0);
+  await press3D(page);
+  await expect(page.locator('.aitt-3d-toggle')).toHaveAttribute('aria-pressed', 'true');
   expect(seen.some((u) => CODE.test(u)), '3D code is fetched on the pick').toBe(true);
   expect(seen.some((u) => /buildings-3d/.test(u)), 'buildings are fetched on the pick').toBe(true);
   const in3D = await page.evaluate(() => { const m = window.__map; return { pitch: m.getPitch(), max: m.getMaxPitch(), terrain: !!m.getTerrain(), raised: m.queryRenderedFeatures({ layers: ['buildings-3d'] }).length, name: m.getStyle().name }; });
   expect(Math.round(in3D.pitch)).toBe(55);
   expect(in3D).toMatchObject({ max: 60, terrain: true, name: 'aitt-3d' });
   expect(in3D.raised).toBeGreaterThan(100);
-  await pick(page, '3D', 'day');
+  await press3D(page);
+  await expect(page.locator('.aitt-3d-toggle')).toHaveAttribute('aria-pressed', 'false');
   const back = await page.evaluate(() => { const m = window.__map; return { pitch: m.getPitch(), bearing: m.getBearing(), terrain: !!m.getTerrain(), ids: m.getStyle().layers.map((l) => l.id), sky: !!m.getStyle().sky, src: !!m.getSource('buildings-3d') }; });
   expect(back).toMatchObject({ pitch: 0, bearing: 0, terrain: false, sky: false, src: false });
   expect(back.ids).toEqual(dayIds);
@@ -48,7 +52,7 @@ test('Day and the other themes fetch nothing of 3D; picking 3D fetches it, tilts
 
 test('at 60 degrees and turned, crash dots stay visible above the buildings, and the compass resets north-up and flat', async ({ page }) => {
   test.slow();
-  await page.goto(`${Q}&theme=3d${SF}/135/60`);
+  await page.goto(`${Q}&3d=1${SF}/135/60`);
   await ready(page);
   await page.evaluate(() => { const m = window.__map; const c = m.getCenter(); let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     window.__data.add({ id: 'crashes', name: 'Crashes', shieldsAvoid: false, radius: 8, data: { type: 'FeatureCollection', features: Array.from({ length: 70 }, () => ({ type: 'Feature', properties: {},
@@ -69,7 +73,7 @@ test('a route line shows above the buildings on flat ground (with 3D ground on, 
   test.slow();
   const share = async (ground) => {
     await page.goto('about:blank');
-    await page.goto(`${Q}&theme=3d&ground=${ground}${SF}/135/60`);
+    await page.goto(`${Q}&3d=1&ground=${ground}${SF}/135/60`);
     await ready(page);
     await page.evaluate(() => { const c = window.__map.getCenter(); window.__data.line({ id: 'route', name: 'Route', width: 5, data: { type: 'Feature', properties: {}, geometry: { type: 'LineString',
       coordinates: [[c.lng - 0.006, c.lat - 0.004], [c.lng - 0.002, c.lat - 0.001], [c.lng + 0.002, c.lat + 0.0005], [c.lng + 0.006, c.lat + 0.004]] } } }); });
@@ -83,7 +87,7 @@ test('a route line shows above the buildings on flat ground (with 3D ground on, 
 });
 
 test('buildings stand on the hillside: the ground under them is high, and they are raised from it', async ({ page }) => {
-  await page.goto(`${Q}&theme=3d#16.2/37.8010/-122.4180/40/60`);
+  await page.goto(`${Q}&3d=1#16.2/37.8010/-122.4180/40/60`);
   await ready(page); await settle(page);
   const r = await page.evaluate(() => { const m = window.__map; return { hill: m.queryTerrainElevation([-122.4180, 37.8010]), shore: m.queryTerrainElevation([-122.4180, 37.8075]), raised: m.queryRenderedFeatures({ layers: ['buildings-3d'] }).length }; });
   expect(r.raised).toBeGreaterThan(100);

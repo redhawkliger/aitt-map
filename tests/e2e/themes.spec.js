@@ -5,7 +5,7 @@ const PAGE = '/demo/?basemap=/data/us/pieces.json&photon=off#12.5/37.7936/-122.4
 const ready = (page) => page.waitForFunction(() => window.__mapIdle === true, null, { timeout: 90_000 });
 const ACCENT = { grayscale: '#d32f2f', planning: '#c62828', newspaper: '#c62828', topo: '#4a0f78' };
 const TAGS = { Day: 'Everyday professional work', Grayscale: 'Crash and data analysis', Planning: 'Plans, reports, presentations',
-  Newspaper: 'Print, posters, storytelling', Topo: 'Terrain, trails, the outdoors', '3D': 'Site context and presentations' };
+  Newspaper: 'Print, posters, storytelling', Topo: 'Terrain, trails, the outdoors' };
 
 test('the picker lists five themes (no Pop) with a "best for" tag, and Day is the default', async ({ page }) => {
   await page.goto(PAGE);
@@ -13,7 +13,8 @@ test('the picker lists five themes (no Pop) with a "best for" tag, and Day is th
   expect(await page.evaluate(() => window.__map.getStyle().name)).toBe('aitt-day');
   await page.getByRole('button', { name: /Theme: Day/ }).click();
   const items = page.getByRole('radiogroup', { name: 'Map theme' }).getByRole('radio');
-  await expect(items).toHaveCount(6);
+  await expect(items).toHaveCount(5);
+  await expect(page.locator('[data-theme="3d"]')).toHaveCount(0); // 3D is a button on the map, not a theme
   await expect(page.locator('[data-theme="pop"]')).toHaveCount(0);
   for (const [name, tag] of Object.entries(TAGS)) await expect(items.filter({ hasText: name }).first()).toContainText(`Best for: ${tag}`);
   await expect(items.filter({ hasText: 'Day' }).first()).toHaveAttribute('aria-checked', 'true');

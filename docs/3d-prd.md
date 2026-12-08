@@ -6,7 +6,10 @@ plus the owner's decisions of 7 December (voice message).
 The 3D theme is the Day map with every building raised from its own footprint, on real ground. Heights come only
 from data. It loads only when someone picks it. Day and the other themes stay exactly as they are and open exactly as fast.
 
-**Status.** Built locally on 7 December 2026 with the look the owner picked, "Soft massing". Results: `dataitt-mapeport-3d.md`.
+**Status.** Built locally on 7 December 2026 with the look the owner picked, "Soft massing". Results: `dataitt-map
+eport-3d.md`.
+
+**Change, 7 December 2026 (owner).** 3D is not a separate theme and is not in the theme picker. It is a **3D button on the map**: press it and the current map tilts, buildings rise (Soft massing, Overture heights), terrain turns on; press again for flat. For now the button is on Day only; themes without 3D do not show it (others later, Newspaper likely last). Where this PRD says "3D theme" or "picking 3D", read "the 3D button". The speed rule is unchanged: nothing 3D loads until the button is pressed.
 
 ## Purpose
 

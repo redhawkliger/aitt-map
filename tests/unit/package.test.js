@@ -15,7 +15,7 @@ const V1 = ['ATTRIBUTION', 'BROWSER_LIMIT', 'DEFAULT_CENTER', 'DEFAULT_ZOOM', 'F
   'setLayerData', 'setLayerFade', 'setLayerOpacity', 'setLayerVisible', 'skinStyle', 'standInStyle', 'startMeasure', 'tileAt', 'tileBounds',
   'trafficLayer', 'useBasemap', 'useSkin', 'warmPieces',
   // added in 1.1 (themes)
-  'THEMES', 'themeStyle', 'useTheme', 'checkTheme', 'themeTokens', 'THEME_3D', 'load3D', 'mountThemePicker', 'contourTiles', 'setBasemapStyle',
+  'THEMES', 'themeStyle', 'useTheme', 'checkTheme', 'themeTokens', 'load3D', 'THEMES_WITH_3D', 'mountThemePicker', 'contourTiles', 'setBasemapStyle',
   // added with the route shields
   'shieldSvg', 'shieldKind', 'shieldStats', 'SHIELD_KINDS'];
 

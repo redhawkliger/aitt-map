@@ -1,6 +1,7 @@
-import { THEMES } from '../style/theme.js';
-
-/** The 3D theme's entry for a picker: Day's colours, its own name. The theme itself is in a separate file (load3D). */
-export const THEME_3D = { ...THEMES[0], id: '3d', name: '3D', bestFor: 'Site context and presentations', dataVariant: 'day' };
-/** Fetch the 3D theme's code. Call it when 3D is picked: nothing of it is loaded before. */
+/**
+ * Fetch the 3D view's code (raised buildings, real ground). Call it when the 3D button is pressed: nothing of it is
+ * loaded before. 3D is a view of a theme, not a theme of its own: for now it is offered on Day only.
+ */
 export const load3D = () => import('../three-d/index.js');
+/** Themes that offer the 3D button. */
+export const THEMES_WITH_3D = ['day'];

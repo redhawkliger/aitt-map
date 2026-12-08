@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { threeDStyle, SOFT_MASSING, BUILDINGS_SOURCE } from '../../src/three-d/index.js';
-import { THEME_3D } from '../../src/themes/three-d.js';
+import { THEMES_WITH_3D } from '../../src/themes/three-d.js';
 import { themeStyle, THEMES } from '../../src/style/theme.js';
 
 // The 3D theme (docs/3d-prd.md): Day plus raised buildings, loaded only when picked.
@@ -44,7 +44,8 @@ describe('the 3D theme', () => {
     for (const t of THEMES) { const s = themeStyle(t.id, OPTS); expect(s.layers.some((l) => l.type === 'fill-extrusion'), t.id).toBe(false); expect(s.sources[BUILDINGS_SOURCE], t.id).toBeUndefined(); }
   });
   it('is loaded only on demand: the package never imports its code up front', () => {
-    expect(THEME_3D).toMatchObject({ id: '3d', name: '3D', dataVariant: 'day' });
+    expect(THEMES_WITH_3D).toEqual(['day']); // a button on Day, not a theme
+    expect(THEMES.some((t) => /3d/i.test(t.id) || /3d/i.test(t.name))).toBe(false);
     const entry = readFileSync(new URL('../../src/themes/three-d.js', import.meta.url), 'utf8');
     expect(entry).toMatch(/=> import\('\.\.\/three-d\/index\.js'\)/);
     for (const f of ['src/index.js', 'src/map.js', 'src/style/theme.js', 'src/style/build.js', 'src/themes/three-d.js'])
