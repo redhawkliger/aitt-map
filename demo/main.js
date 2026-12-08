@@ -10,7 +10,7 @@ import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
 import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox,
-  THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, shieldStats, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
+  THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, THEME_3D, load3D, TERRAIN_ATTRIBUTION, linesLayer, contourTiles, setBasemapStyle, shieldStats, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
 
 const q = new URLSearchParams(location.search);
 const env = { dev: import.meta.env.DEV, origin: location.origin };
@@ -33,7 +33,7 @@ const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.g
 // Themes: whole base-map looks on the same tiles (src/themes/). Day is the default; ?theme=<id> opens another, and
 // the picker at the bottom right switches without a reload. A theme with contour lines or hill shading (Topo) reads
 // the ground heights even without ?terrain=1.
-let theme = useTheme(q.get('theme') ?? 'day');
+let theme = q.get('theme') === '3d' ? THEME_3D : useTheme(q.get('theme') ?? 'day');
 window.__theme = theme.id;
 window.__shieldStats = shieldStats; // how many route shields were drawn, and how long it took
 const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);
@@ -45,7 +45,15 @@ async function themeStyleFor(t) {
   const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
   return themeStyle(t, { ...styleOpts(TERRAIN ?? (wantsGround ? TERRAIN_LIST : null)), contours });
 }
-const firstThemeStyle = theme.id === 'day' ? null : await themeStyleFor(theme);
+// The 3D theme: its code, its buildings and the ground are fetched only when it is picked (or opened by ?theme=3d).
+const BUILDINGS_3D = dataUrl(q.get('buildings'), import.meta.env.VITE_BUILDINGS_3D_URL ?? '/data/buildings-3d.pmtiles', env);
+async function style3D() {
+  const kit = await load3D();
+  window.__3d = kit;
+  const ground = q.get('ground') === '0' ? null : 'pmtiles://' + abs(TERRAIN_LIST);
+  return kit.threeDStyle(buildStyle(readTokens(), skin, styleOpts(null)), { buildingsUrl: 'pmtiles://' + abs(BUILDINGS_3D), terrainUrl: ground, terrainAttribution: TERRAIN_ATTRIBUTION });
+}
+const firstThemeStyle = theme.id === 'day' ? null : theme.id === '3d' ? await style3D() : await themeStyleFor(theme);
 const styleFor = () => firstThemeStyle ?? buildStyle(readTokens(), skin, styleOpts(TERRAIN));
 if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
 // ?layer=<address of a converted layer's .json file>[,<another>]: big layers made by npm run layer. Their small
@@ -100,22 +108,26 @@ if (map) {
   };
   const showSample = (on) => {
     const has = listLayers(map).some((l) => l.id === 'sample-crashes');
-    if (on && !has) addDataLayer(map, pointsLayer(tokens, theme.id, { id: 'sample-crashes', name: 'Sample crashes (made up)', data: sampleCrashes(),
+    if (on && !has) addDataLayer(map, pointsLayer(tokens, theme.dataVariant ?? theme.id, { id: 'sample-crashes', name: 'Sample crashes (made up)', data: sampleCrashes(),
       radius: { by: 'severity', range: [1, 5], px: [4, 9] }, shieldsAvoid: q.get('shieldsAvoid') !== '0' }));
     else if (on) setLayerData(map, 'sample-crashes', sampleCrashes());
     else if (has) removeDataLayer(map, 'sample-crashes');
   };
   // For the browser tests: put made-up dots on the map the way an app does (pointsLayer, in the current theme's colours).
-  window.__data = { add: (o) => addDataLayer(map, pointsLayer(tokens, theme.id, o)), remove: (id) => removeDataLayer(map, id) };
+  window.__data = { add: (o) => addDataLayer(map, pointsLayer(tokens, theme.dataVariant ?? theme.id, o)), remove: (id) => removeDataLayer(map, id),
+    line: (o) => addDataLayer(map, linesLayer(tokens, theme.dataVariant ?? theme.id, o)) };
+  if (theme.id === '3d') window.__3d.enter3D(map, { animate: false });
   const themeBox = document.createElement('div');
   map.getContainer().appendChild(themeBox);
-  window.__themes = mountThemePicker(themeBox, { themes: THEMES, current: theme.id,
+  window.__themes = mountThemePicker(themeBox, { themes: [...THEMES, THEME_3D], current: theme.id,
     sample: { label: 'Show sample crash dots', on: q.get('sample') === '1', onChange: showSample },
     onPick: async (t) => {
       window.__mapIdle = false;
-      const style = t.id === 'day' ? buildStyle(readTokens(), skin, styleOpts(TERRAIN)) : await themeStyleFor(t);
+      const style = t.id === 'day' ? buildStyle(readTokens(), skin, styleOpts(TERRAIN)) : t.id === '3d' ? await style3D() : await themeStyleFor(t);
+      const was3D = theme.id === '3d';
       theme = t;
-      setBasemapStyle(map, style, t.id);
+      setBasemapStyle(map, style, t.dataVariant ?? t.id);
+      if (t.id === '3d') window.__3d.enter3D(map); else if (was3D) window.__3d.leave3D(map);
       map.getContainer().dataset.mapVariant = variant; // the buttons and panels keep their light look on every theme
       map.getContainer().dataset.mapTheme = t.id;
       window.__theme = t.id;
@@ -126,8 +138,8 @@ if (map) {
   if (q.get('sample') === '1') map.once('idle', () => showSample(true));
   const bar = document.createElement('div');
   map.getContainer().appendChild(bar);
-  const measure = mountMeasureBar(map, bar, { colors: () => ({ color: tokens[`--map-${theme.id}-measure`],
-    halo: tokens[`--map-${theme.id}-label-halo`] }) });
+  const measure = mountMeasureBar(map, bar, { colors: () => ({ color: tokens[`--map-${theme.dataVariant ?? theme.id}-measure`],
+    halo: tokens[`--map-${theme.dataVariant ?? theme.id}-label-halo`] }) });
   Object.defineProperty(window, '__measure', { get: () => measure.current() });
 }
 if (map && pitch) map.setPitch(pitch);
