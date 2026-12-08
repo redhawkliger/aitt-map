@@ -46,7 +46,7 @@ async function themeStyleFor(t) {
   const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
   return themeStyle(t, { ...styleOpts(TERRAIN ?? (wantsGround ? TERRAIN_LIST : null)), contours });
 }
-// The 3D theme: its code, its buildings and the ground are fetched only when it is picked (or opened by ?theme=3d).
+// The 3D view: its code, its buildings and the ground are fetched only when the 3D button is pressed (or by ?3d=1).
 const BUILDINGS_3D = dataUrl(q.get('buildings'), import.meta.env.VITE_BUILDINGS_3D_URL ?? '/data/buildings-3d.pmtiles', env);
 async function style3D() {
   const kit = await load3D();

@@ -98,15 +98,21 @@ The owner's rule: having this theme must not slow anything down. "It should be l
   so the build uses 0.1, which gives the shaded colour that was asked for. To be confirmed by the owner.
 - Buildings fade in from zoom 14.5 to 15.5. Picking 3D tilts to 55 degrees; the most is 60.
 - Ground: Mapterhorn, no exaggeration, very light hill shading (shadow `#AEB6BF`). Buildings sit on slopes.
-- Labels, crash dots and data layers draw above buildings.
-- **Raised lines (owner's decision, 8 December 2026).** With the 3D ground on, MapLibre lays a line on the ground and
-  draws the buildings over it, so a route line vanishes behind them. The hills stay on, and every GeoJSON line layer
-  (the apps' data lines) is drawn once more after the buildings: it follows the ground and is never hidden by a
-  building. Basemap roads are not raised. MapLibre's own copy stays on the map, invisible, so clicks and the layer
-  panel work as before. This is part of the 3D code and loads with it (`src/three-d/raised-lines.js`).
-  Limits: the line is drawn over buildings even where it runs behind them (the same as on flat ground); line ends are
-  square, not round; colour and width rules by `match`, `step` and linear `interpolate` are followed, other
-  expressions fall back to a plain colour and width; dashed lines are drawn solid.
+- **See-through buildings (owner's decision, 8 December 2026; replaces the raised lines tried earlier that day).**
+  Nothing is lifted. Route lines, crash dots, road names and route shields stay on the ground, at road level, as on
+  the flat map. A building that stands between the camera and one of them is drawn see-through (22% strength); every
+  other building stays solid. The rule is worked out again as the map moves (at most 8 times a second) and when data
+  or labels change (`src/three-d/see-through.js`, loaded with the 3D code).
+  - What counts as data: every GeoJSON line and circle layer that is switched on, the basemap's road names and route
+    shields, and any label layer an app adds. Place names and shop names do not make a building see-through.
+  - How: each building in the tile file carries a number (its tile feature id, from the Overture id; the parts of one
+    building share it). The 3D code works out on screen which buildings cover data and marks them; the style draws a
+    marked building in a faint layer and leaves it out of the solid ones.
+  - Limits: a hill between the camera and the data still hides it (the ground cannot be see-through). A dot or name
+    that shows in front of a see-through building is drawn under the same faint wash. Where streets are full of names
+    and dots, many buildings turn see-through. Filled areas (polygons) do not count as data yet. Road-name positions
+    are read from MapLibre's placement record, which has no public call; if a later MapLibre moves it, names stop
+    counting and lines and dots still work.
 - On every theme: Ctrl-drag or right-drag rotates and tilts, two fingers on touch, the compass resets north-up and flat.
 - The tile file holds zoom 14 and 15 only (not 13): buildings do not show before zoom 14.5.
 

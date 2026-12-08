@@ -6,7 +6,7 @@ Height rules (docs/3d-prd.md), applied here once so the map style reads two read
   A building marked has_parts is left out: its parts are drawn instead. Underground shapes are left out.
 Lidar: there is no separate lidar step. Overture's height already holds the USGS lidar heights where it has them.
 
-Tiles: zoom 14 and 15, layer "building", values top, base, rule. Zoom 15 is stretched for closer views.
+Tiles: zoom 14 and 15, layer "building", values top, base, rule; each shape has a feature id (one per building). Zoom 15 is stretched for closer views.
 
 Run: python -I scripts/3d/build-tiles.py <overture-folder> <out.pmtiles> [west,south,east,north]
      python -I scripts/3d/build-tiles.py --selftest
@@ -23,13 +23,16 @@ import duckdb
 
 ZOOMS = (14, 15)
 DEFAULT_M = 6
+# Each shape carries a number (the tile feature id) so the map can turn one building see-through. It is made from the
+# Overture id; the parts of one building share their building's number. 31 bits: the tile writer takes no more.
+FID = "(hash({}) & 2147483647)::INTEGER"
 RULES = f"""
-  SELECT geometry, bbox,
+  SELECT {FID.format('id')} AS fid, geometry, bbox,
     round(coalesce(height, num_floors * 3 + 2, {DEFAULT_M}), 1) AS top, 0.0 AS base,
     CASE WHEN height IS NOT NULL THEN 1 WHEN num_floors IS NOT NULL THEN 2 ELSE 3 END AS rule
   FROM b WHERE NOT coalesce(has_parts, false) AND NOT coalesce(is_underground, false)
   UNION ALL
-  SELECT geometry, bbox,
+  SELECT {FID.format('coalesce(building_id, id)')} AS fid, geometry, bbox,
     greatest(round(coalesce(height, num_floors * 3 + 2, {DEFAULT_M}), 1), round(coalesce(min_height, min_floor * 3, 0), 1) + 3) AS top,
     round(coalesce(min_height, min_floor * 3, 0), 1) AS base,
     CASE WHEN height IS NOT NULL THEN 1 WHEN num_floors IS NOT NULL THEN 2 ELSE 3 END AS rule
@@ -44,17 +47,21 @@ def selftest():
       ('tower', 120.0, 30, false, false), ('floors', NULL, 4, false, false), ('plain', NULL, NULL, false, false),
       ('outline', 80.0, NULL, true, false), ('cellar', 5.0, NULL, false, true), ('flagless', 9.0, NULL, NULL, NULL)
     ) t(geometry, height, num_floors, has_parts, is_underground)""")
+    con.sql("ALTER TABLE b ADD COLUMN id VARCHAR; UPDATE b SET id = geometry")
     con.sql("ALTER TABLE b ADD COLUMN bbox INT")
     con.sql("""CREATE TABLE p AS SELECT * FROM (VALUES
       ('podium', 20.0, NULL, NULL, NULL, false), ('upper', 80.0, NULL, 20.0, NULL, false), ('byfloor', NULL, 10, NULL, 4, false),
       ('floating', NULL, NULL, 30.0, NULL, false), ('basement', 3.0, NULL, NULL, NULL, true)
     ) t(geometry, height, num_floors, min_height, min_floor, is_underground)""")
     con.sql("ALTER TABLE p ADD COLUMN bbox INT")
+    con.sql("ALTER TABLE p ADD COLUMN id VARCHAR; ALTER TABLE p ADD COLUMN building_id VARCHAR; UPDATE p SET id = geometry, building_id = CASE WHEN geometry IN ('podium', 'upper') THEN 'tower-x' END")
     got = {r[0]: r[1:] for r in con.sql(f"SELECT geometry, top, base, rule FROM ({RULES})").fetchall()}
     want = {"tower": (120, 0, 1), "floors": (14, 0, 2), "plain": (6, 0, 3), "flagless": (9, 0, 1),
             "podium": (20, 0, 1), "upper": (80, 20, 1), "byfloor": (32, 12, 2), "floating": (33, 30, 3)}
     assert got == want, (got, want)  # outline, cellar and basement are left out
-    print("height rules: 8 checks pass; has_parts outline and underground shapes left out")
+    ids = dict(con.sql(f"SELECT geometry, fid FROM ({RULES})").fetchall())
+    assert ids["podium"] == ids["upper"] and len(set(ids.values())) == len(ids) - 1 and all(0 <= v < 2 ** 31 for v in ids.values()), ids
+    print("height rules: 8 checks pass; has_parts outline and underground shapes left out; parts of one building share its number")
 
 
 if sys.argv[1] == "--selftest":
@@ -97,21 +104,21 @@ for z in ZOOMS:
             con.sql(f"""
               COPY (
                 WITH s AS (
-                  SELECT geometry, top, base, rule,
+                  SELECT fid, geometry, top, base, rule,
                     {TX(z).replace('lon', 'bbox.xmin')} AS x0, {TX(z).replace('lon', 'bbox.xmax')} AS x1,
                     {TY(z).replace('lat', 'bbox.ymax')} AS y0, {TY(z).replace('lat', 'bbox.ymin')} AS y1
                   FROM shapes
                   WHERE bbox.xmax >= {x - 0.01} AND bbox.xmin < {x + STEP + 0.01} AND bbox.ymax >= {s} AND bbox.ymin < {n}
                     AND bbox.xmax >= {w} AND bbox.xmin < {e}
                 ), t AS (
-                  SELECT ST_Transform(geometry::GEOMETRY, 'EPSG:4326', 'EPSG:3857', always_xy := true) AS g, top, base, rule,
+                  SELECT ST_Transform(geometry::GEOMETRY, 'EPSG:4326', 'EPSG:3857', always_xy := true) AS g, fid, top, base, rule,
                     unnest(range(x0, x1 + 1)) AS x, y0, y1 FROM s WHERE x1 - x0 < 8 AND y1 - y0 < 8
                 ), u AS (
-                  SELECT g, top, base, rule, x, unnest(range(y0, y1 + 1)) AS y FROM t WHERE x >= {xa} AND x < {xb}
+                  SELECT g, fid, top, base, rule, x, unnest(range(y0, y1 + 1)) AS y FROM t WHERE x >= {xa} AND x < {xb}
                 ), m AS (
-                  SELECT x, y, top, base, rule, ST_AsMVTGeom(g, ST_Extent(ST_TileEnvelope({z}, x::INT, y::INT)), 4096, 64, true) AS geom FROM u
+                  SELECT x, y, fid, top, base, rule, ST_AsMVTGeom(g, ST_Extent(ST_TileEnvelope({z}, x::INT, y::INT)), 4096, 64, true) AS geom FROM u
                 )
-                SELECT {z} AS z, x, y, ST_AsMVT({{'geom': geom, 'top': top, 'base': base, 'rule': rule}}, 'building', 4096, 'geom') AS data
+                SELECT {z} AS z, x, y, ST_AsMVT({{'geom': geom, 'fid': fid, 'top': top, 'base': base, 'rule': rule}}, 'building', 4096, 'geom', 'fid') AS data
                 FROM m WHERE geom IS NOT NULL GROUP BY x, y
               ) TO '{dest}.part' (FORMAT PARQUET, COMPRESSION ZSTD)
             """)

@@ -12,7 +12,7 @@ const O = { buildingsUrl: 'pmtiles://http://localhost/data/buildings-3d.pmtiles'
 describe('the 3D theme', () => {
   it('is Day with raised buildings added: every Day layer is still there, unchanged and in order', () => {
     const d = day(); const s = threeDStyle(d, O);
-    const added = ['buildings-3d', 'buildings-3d-roof', 'hillshade-3d'];
+    const added = ['buildings-3d', 'buildings-3d-roof', 'buildings-3d-see', 'hillshade-3d'];
     expect(s.layers.filter((l) => !added.includes(l.id))).toEqual(d.layers);
     expect(day()).toEqual(d); // the Day style it was given is not touched
   });
@@ -20,7 +20,9 @@ describe('the 3D theme', () => {
     const s = threeDStyle(day(), O);
     const walls = s.layers.find((l) => l.id === 'buildings-3d'); const roof = s.layers.find((l) => l.id === 'buildings-3d-roof');
     expect(walls).toMatchObject({ type: 'fill-extrusion', source: BUILDINGS_SOURCE, 'source-layer': 'building', minzoom: 14.5 });
-    expect(walls.paint).toMatchObject({ 'fill-extrusion-color': '#D7DBE0', 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-vertical-gradient': true });
+    expect(walls.paint).toMatchObject({ 'fill-extrusion-color': '#D7DBE0', 'fill-extrusion-vertical-gradient': true });
+    expect(walls.paint['fill-extrusion-height'][3]).toEqual(['get', 'top']); // unless it is marked see-through (see-through.test.js)
+    expect(walls.paint['fill-extrusion-base'][3]).toEqual(['get', 'base']);
     expect(walls.paint['fill-extrusion-opacity']).toEqual(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, 0.92]);
     expect(roof.paint['fill-extrusion-color']).toBe('#E9ECEF');
     expect(JSON.stringify(walls.paint['fill-extrusion-color'])).not.toContain('top'); // no height tint
