@@ -6,9 +6,7 @@ plus the owner's decisions of 7 December (voice message).
 The 3D theme is the Day map with every building raised from its own footprint, on real ground. Heights come only
 from data. It loads only when someone picks it. Day and the other themes stay exactly as they are and open exactly as fast.
 
-**Status.** The look is not settled. The owner asked for a design review, taking inspiration from Apple and Google
-3D, and will see it before the style is built. This PRD fixes everything that does not depend on the look.
-Work done so far: this PRD, and the download and measurement of the US buildings (`data\aitt-map\report-3d.md`).
+**Status.** Built locally on 7 December 2026 with the look the owner picked, "Soft massing". Results: `dataitt-mapeport-3d.md`.
 
 ## Purpose
 
@@ -24,7 +22,7 @@ Work done so far: this PRD, and the download and measurement of the US buildings
 | 1 | Where heights come from | **Overture buildings, from the start.** Our own 3D buildings file, built from the free Overture release. The heights already in our basemap tiles (OpenStreetMap, about 1 US building in 10) are not used for 3D. |
 | 2 | A building with no height and no floor count | **6 m** (a two-storey house). One default for every building. |
 | 3 | Terrain | **On in version 1.** Mapterhorn ground heights, only in the 3D theme. |
-| 4 | The look | **Pending design review.** See "The look". |
+| 4 | The look | **Soft massing.** See "The look". |
 
 Options that were weighed and not chosen stay in the Claude Doc as the record: heights from the tiles we already
 have (too few), heights measured from USGS lidar (days of computing), a default by building type, terrain off in version 1.
@@ -90,18 +88,17 @@ The owner's rule: having this theme must not slow anything down. "It should be l
 - Route shields keep clear of data points, as on every theme.
 - Leaving the theme returns to the flat map: tilt 0, no sky, no terrain, no buildings left behind.
 
-## The look: pending design review
+## The look: Soft massing (picked by the owner, 7 December 2026)
 
-Not decided. Not to be built yet. The design review covers, at least:
-
-- Wall, roof and ground colours, and whether taller buildings are shaded differently.
-- Light direction, shadows or soft shading, how see-through buildings are.
-- Sky and horizon haze.
-- The zoom where buildings start to rise, and the starting tilt.
-- What Apple Maps and Google Maps 3D do that we can and cannot do with free tools.
-- Whether buildings on the 6 m default look different from buildings with a real height.
-
-The three sketches in the Claude Doc (quiet blocks, height tint, glass) are inputs to the review, not decisions.
+- Walls `#D7DBE0`, roofs `#E9ECEF`, east (shaded) face `#C3C9D0`. Opacity 0.92. Vertical gradient. No height tint. Flat roofs.
+- White light from the north-west. The owner gave intensity 0.4; MapLibre's 0.4 makes shaded walls about `#81848A`,
+  so the build uses 0.1, which gives the shaded colour that was asked for. To be confirmed by the owner.
+- Buildings fade in from zoom 14.5 to 15.5. Picking 3D tilts to 55 degrees; the most is 60.
+- Ground: Mapterhorn, no exaggeration, very light hill shading (shadow `#AEB6BF`). Buildings sit on slopes.
+- Labels, crash dots and data layers draw above buildings.
+  **Known gap:** with the 3D ground on, MapLibre hides line layers behind buildings. Open decision for the owner.
+- On every theme: Ctrl-drag or right-drag rotates and tilts, two fingers on touch, the compass resets north-up and flat.
+- The tile file holds zoom 14 and 15 only (not 13): buildings do not show before zoom 14.5.
 
 ## Tests (done means all pass)
 
