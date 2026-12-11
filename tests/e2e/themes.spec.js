@@ -55,6 +55,27 @@ test('?theme= opens a theme directly; an unknown name shows Day', async ({ page 
   expect(await page.evaluate(() => window.__map.getStyle().name)).toBe('aitt-day');
 });
 
+// Every style at the three places of the speed test: it draws, on its own style, with no errors.
+test('all five styles draw at city, region and US zoom without errors', async ({ page }) => {
+  test.setTimeout(480_000);
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || /could not be loaded|No contour lines/i.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+    for (const [place, hash, least] of [['city', '15/37.7936/-122.4012', 300], ['region', '9/37.8/-122.2', 300], ['US', '4/39.5/-98.35', 30]]) {
+      await page.goto('about:blank');
+      await page.goto(`/demo/?basemap=/data/us/pieces.json&photon=off&theme=${id}#${hash}`);
+      await ready(page);
+      const got = await page.evaluate(() => { const map = window.__map; return { style: map.getStyle().name, drawn: map.queryRenderedFeatures().length,
+        flat: !map.getTerrain() && !map.getStyle().layers.some((l) => l.type === 'fill-extrusion') && (map.getProjection()?.type ?? 'mercator') === 'mercator' }; });
+      expect(got.style, `${id} at ${place}`).toBe(`aitt-${id}`);
+      expect(got.drawn, `${id} at ${place} draws the map`).toBeGreaterThan(least);
+      expect(got.flat, `${id} at ${place} is flat`).toBe(true);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 // Route shields (docs/themes-prd.md, revision 2): real shapes, one shared set, drawn in the browser.
 const SAN_JOSE = '/demo/?basemap=/data/us/pieces.json&photon=off#11.3/37.325/-121.93';
 test('route numbers sit on real shields, the same set on every theme', async ({ page }) => {

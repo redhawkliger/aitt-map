@@ -98,10 +98,13 @@ npx playwright test tests/e2e/terrain.spec.js
 | What | How to turn it on (`buildStyle` / `skinStyle` option) | In the demo |
 | --- | --- | --- |
 | Hill shading | `terrain: { url: 'pmtiles://…/data/us/terrain/pieces.json' }` | `?terrain=1` |
-| 3D ground | `terrain: { url, threeD: true, exaggeration: 1 }`, or `setGround3D(map, true)` later | `&relief=3d` (add `&pitch=60`) |
-| 3D buildings (zoom 15 up) | `buildings3d: true` | `&buildings=3d` |
+| 3D ground | `terrain: { url, threeD: true, exaggeration: 1 }`, or `setGround3D(map, true)` later | not in the demo |
+| 3D buildings (zoom 15 up) | `buildings3d: true` | not in the demo |
 | Sky | comes with 3D ground, 3D buildings and the globe | |
-| Globe when zoomed out | `globe: true` | `&globe=1` |
+| Globe when zoomed out | `globe: true` | not in the demo |
+
+The demo is flat: no link turns 3D on (the old `&relief=3d`, `&buildings=3d` and `&globe=1` do nothing). The options
+above are for code only.
 
 The heights are zoom 0 to 12 (about 15 m per pixel in the lower 48), stored as 512 px webp pictures in the
 "terrarium" coding. They use the same piece router as the basemap; outside the pieces (open ocean) the ground is

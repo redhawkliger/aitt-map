@@ -4,6 +4,7 @@
 //   npm run terrain:us                        download, then cut
 //   npm run terrain:us -- --step=download     only download the US from Mapterhorn (about 23 GB)
 //   npm run terrain:us -- --step=cut          only cut an already downloaded file into pieces
+//   npm run terrain:us -- --step=california   only write the list of the pieces that cover California (for hosting)
 //
 // The heights come from Mapterhorn (https://mapterhorn.com): in the US, USGS 3DEP (public domain), with the
 // Copernicus DEM as fill. Tiles are 512 px webp pictures in the "terrarium" height coding, zoom 0 to 12
@@ -14,11 +15,14 @@
 //   data/us/terrain/v1/us-z0-6.pmtiles           the zoomed-out heights, zoom 0 to 6
 //   data/us/terrain/v1/<z>-<x>-<y>.pmtiles       the pieces: one square of the tile grid each, zoom 7 to 12
 //   data/us/terrain/pieces.json                  the list the browser's piece router reads (src/pieces.js)
+//   data/us/terrain/california.json              the same kind of list, with only the pieces under the California
+//                                                basemap: the part that is hosted (scripts/upload-r2.mjs)
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync, statSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, statSync, renameSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureTool, PMTILES_VERSION } from './get-basemap.mjs';
+import { ensureTool, PMTILES_VERSION, BBOX } from './get-basemap.mjs';
+import { tileBounds } from '../src/pieces.js';
 import { REGION, PIECE_LIMIT, OVERVIEW_MAX, cutSquares } from './get-us-basemap.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -59,12 +63,33 @@ async function cut(exe, src) {
   console.log(`terrain: ${pieces.length + 1} files, ${(list.totalBytes / 1e9).toFixed(2)} GB → ${join(OUT, 'pieces.json')}`);
 }
 
+/**
+ * A pieces list for one part of the map: the same files, but only the pieces whose square touches `bbox`
+ * ([west, south, east, north]). The zoomed-out file stays; outside the kept pieces the ground is flat, as it is
+ * outside the whole set. Nothing is cut again, so a wider area later reuses the files already hosted.
+ */
+export function regionList(list, bbox, name) {
+  const [w, s, e, n] = bbox;
+  const pieces = list.pieces.filter((p) => {
+    const [pw, ps, pe, pn] = tileBounds(p.z, p.x, p.y);
+    return pw < e && pe > w && ps < n && pn > s;
+  });
+  return { ...list, region: { name, bbox }, totalBytes: list.overview.bytes + pieces.reduce((a, p) => a + p.bytes, 0), pieces };
+}
+
+function california() {
+  const list = regionList(JSON.parse(readFileSync(join(OUT, 'pieces.json'), 'utf8')), BBOX, 'California');
+  writeFileSync(join(OUT, 'california.json'), JSON.stringify(list, null, 1) + '\n');
+  console.log(`California terrain: ${list.pieces.length + 1} files, ${(list.totalBytes / 1e9).toFixed(2)} GB → ${join(OUT, 'california.json')}`);
+}
+
 async function main() {
   const step = process.argv.find((a) => a.startsWith('--step='))?.split('=')[1] ?? 'all';
+  if (step === 'california') return california(); // needs no tool: it only reads the list
   const exe = ensureTool();
   const src = join(OUT, 'src', `us-terrain-z${TERRAIN_MAX}.pmtiles`);
   if (step === 'all' || step === 'download') download(exe, src);
-  if (step === 'all' || step === 'cut') await cut(exe, src);
+  if (step === 'all' || step === 'cut') { await cut(exe, src); california(); }
 }
 
 if (process.argv[1]?.endsWith('get-us-terrain.mjs')) await main();

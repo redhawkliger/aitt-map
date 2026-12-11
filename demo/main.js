@@ -27,8 +27,8 @@ const pitch = q.has('pitch') ? Number(q.get('pitch')) : 0;
 
 document.getElementById('map').dataset.mapVariant = variant;
 const abs = (u) => new URL(u, location.href).href;
-// Ground heights (npm run terrain:us): ?terrain=1 (or the address of a terrain pieces list) adds hill shading;
-// &relief=3d lifts the ground, &globe=1 makes the zoomed-out map a globe, &buildings=3d adds 3D buildings.
+// Ground heights (npm run terrain:us): ?terrain=1 (or the address of a terrain pieces list) adds hill shading.
+// The demo has no way to turn 3D on (ground, buildings or globe): this release is flat (owner, 2026-12-10).
 const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.get('terrain'), import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env) : null;
 // Themes: whole base-map looks on the same tiles (src/themes/). Day is the default; ?theme=<id> opens another, and
 // the picker at the bottom right switches without a reload. A theme with contour lines or hill shading (Topo) reads
@@ -38,11 +38,10 @@ window.__theme = theme.id;
 window.__shieldStats = shieldStats; // how many route shields were drawn, and how long it took
 const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);
 const styleOpts = (terrainUrl) => ({ basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
-  terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl), threeD: q.get('relief') === '3d', exaggeration: Number(q.get('exaggeration') ?? 1) } : null,
-  globe: q.get('globe') === '1', buildings3d: q.get('buildings') === '3d', stateShields: q.get('stateShields') !== '0' });
+  terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl) } : null, stateShields: q.get('stateShields') !== '0' });
 async function themeStyleFor(t) {
   const wantsGround = t.look?.hillshade || t.look?.contours;
-  const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
+  const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN ?? TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
   return themeStyle(t, { ...styleOpts(TERRAIN ?? (wantsGround ? TERRAIN_LIST : null)), contours });
 }
 const firstThemeStyle = theme.id === 'day' ? null : await themeStyleFor(theme);

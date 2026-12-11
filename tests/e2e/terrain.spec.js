@@ -1,8 +1,9 @@
 import { test, expect, devices } from '@playwright/test';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
-// Stage 4 of the US map: hill shading, 3D ground, 3D buildings, sky and globe. Needs the US pieces and the terrain
-// pieces (npm run basemap:us, npm run terrain:us); skips without them.
+// Stage 4 of the US map: hill shading and the ground heights behind it. The demo has no 3D: no link turns on 3D
+// ground, 3D buildings or the globe. Needs the US pieces and the terrain pieces (npm run basemap:us,
+// npm run terrain:us); skips without them.
 const HAVE = existsSync('data/us/pieces.json') && existsSync('data/us/terrain/pieces.json');
 const OUT = 'data/us/shots';
 const PREVIEW = process.env.PREVIEW_URL ?? 'http://localhost:5198';
@@ -65,10 +66,18 @@ test('hill shading is drawn in the mountains and leaves flat land alone', async 
   expect(shaded).toBeGreaterThan(plain + 3);
 });
 
-test('3D ground has the right heights', async ({ page }) => {
+// The test reads heights by lifting the ground itself, in code: the demo has no link for it.
+const liftGround = (page) => page.evaluate(() => {
+  const map = window.__map;
+  map.addSource('terrain-heights', { ...map.getStyle().sources.terrain });
+  map.setTerrain({ source: 'terrain-heights', exaggeration: 1 });
+});
+
+test('the ground heights are right', async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page, url([-118.2923, 36.5785], 12, '&terrain=1&relief=3d'));
-  expect(await page.evaluate(() => !!window.__map.getTerrain())).toBe(true);
+  await open(page, url([-118.2923, 36.5785], 12, '&terrain=1'));
+  expect(await page.evaluate(() => !!window.__map.getTerrain())).toBe(false);
+  await liftGround(page);
   const rows = [];
   for (const [name, lon, lat, metres, slack] of [['Mount Whitney, CA', -118.2923, 36.5785, 4421, 60], ['Badwater Basin, CA', -116.8325, 36.2461, -86, 15],
     ['Denver, CO (Capitol steps)', -104.9848, 39.7392, 1609, 25], ['Mount Mitchell, NC', -82.2651, 35.7650, 2037, 50],
@@ -79,33 +88,62 @@ test('3D ground has the right heights', async ({ page }) => {
   }
   writeFileSync(`${OUT}/terrain-heights.json`, JSON.stringify(rows, null, 1));
   expect(rows.filter((r) => !r.ok)).toEqual([]);
-  await go(page, -119.5936, 37.7200, 12.5, 65);
-  await page.screenshot({ path: `${OUT}/terrain-3d-yosemite.png` });
 });
 
 test('open ocean, outside the terrain pieces, is flat and gives no errors', async ({ page }) => {
-  await open(page, url([-140, 35], 8, '&terrain=1&relief=3d'));
+  await open(page, url([-140, 35], 8, '&terrain=1'));
+  await liftGround(page);
   await go(page, -140, 35, 9);
   expect(await page.evaluate(() => window.__mapErrors)).toEqual([]);
   expect(Math.abs(await page.evaluate(() => window.__map.queryTerrainElevation([-140, 35]) ?? 0))).toBeLessThan(1);
 });
 
-test('globe when zoomed out, sky when tilted, 3D buildings in a light skin', async ({ page }) => {
-  test.setTimeout(180_000);
-  await open(page, url([-98.5, 39.8], 1.6, '&terrain=1&globe=1&buildings=3d'));
-  expect(await page.evaluate(() => window.__map.getProjection()?.type)).toBe('globe');
-  expect(await page.evaluate(() => !!window.__map.getSky())).toBe(true);
-  await page.screenshot({ path: `${OUT}/terrain-globe.png` });
-  await go(page, -122.4010, 37.7925, 16.2, 60); // San Francisco, Financial District
-  const tall = await page.evaluate(() => {
+test('no link turns 3D on: the old 3D options do nothing, on every theme', async ({ page }) => {
+  test.setTimeout(240_000);
+  for (const theme of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+    // San Francisco, Financial District, tilted: where 3D buildings, 3D ground and the sky used to show.
+    await open(page, url([-122.4010, 37.7925], 16.2, `&theme=${theme}&terrain=1&relief=3d&globe=1&buildings=3d&exaggeration=3&pitch=60`));
+    const got = await page.evaluate(() => {
+      const map = window.__map;
+      const style = map.getStyle();
+      return { ground: !!map.getTerrain(), projection: map.getProjection()?.type ?? 'mercator', sky: !!style.sky,
+        extruded: style.layers.filter((l) => l.type === 'fill-extrusion').map((l) => l.id), groundSource: !!style.sources['terrain-3d'] };
+    });
+    expect(got, theme).toEqual({ ground: false, projection: 'mercator', sky: false, extruded: [], groundSource: false });
+  }
+});
+
+// The hosted map has the ground heights for California only (data/us/terrain/california.json, the list the deploy
+// points Topo at). Checked on the production build, which is built with that list the way the deploy builds it.
+test('Topo on the hosted terrain list: hill shading and contour lines in California, flat and quiet outside it', async ({ page }) => {
+  test.skip(!existsSync('data/us/terrain/california.json'), 'the California terrain list is not written (npm run terrain:us -- --step=california)');
+  test.setTimeout(240_000);
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || /could not be loaded|No contour lines/i.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const view = (at, zoom) => `${PREVIEW}/demo/?basemap=/data/us/pieces.json&photon=off&theme=topo&center=${at.join(',')}&zoom=${zoom}`;
+  const look = () => page.evaluate(() => {
     const map = window.__map;
-    const ids = map.getStyle().layers.filter((l) => l.type === 'fill-extrusion').map((l) => l.id);
-    return { layers: ids.length, drawn: map.queryRenderedFeatures({ layers: ids }).length };
+    const src = map.getStyle().sources;
+    return { style: map.getStyle().name, list: src.terrain?.url, shade: map.getStyle().layers.some((l) => l.type === 'hillshade'),
+      loaded: map.isSourceLoaded('terrain'), ground3d: !!map.getTerrain(),
+      contours: map.queryRenderedFeatures({ layers: map.getStyle().layers.filter((l) => /^contours/.test(l.id)).map((l) => l.id) }).length };
   });
-  await page.screenshot({ path: `${OUT}/terrain-buildings-3d.png` });
-  expect(tall.layers).toBeGreaterThan(0);
-  expect(tall.drawn).toBeGreaterThan(20);
+  // Yosemite Valley, and the far corners of the California basemap (Crescent City, Needles).
+  for (const [name, at] of [['Yosemite', [-119.55, 37.74]], ['Crescent City', [-124.0, 41.85]], ['Needles', [-114.6, 34.85]]]) {
+    await open(page, view(at, 11.5));
+    const got = await look();
+    expect(got.list, name).toMatch(/\/data\/us\/terrain\/california\.json$/);
+    expect({ style: got.style, shade: got.shade, loaded: got.loaded, ground3d: got.ground3d }, name).toEqual({ style: 'aitt-topo', shade: true, loaded: true, ground3d: false });
+    expect(got.contours, `${name}: contour lines are drawn`).toBeGreaterThan(20);
+  }
+  // Denver is outside the hosted pieces: flat ground, so no contour lines, and no errors.
+  await open(page, view([-104.9848, 39.7392], 11.5));
+  const denver = await look();
+  expect(denver.loaded).toBe(true);
+  expect(denver.contours).toBe(0);
   expect(await page.evaluate(() => window.__mapErrors)).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 // First view on a phone with terrain on: same method as gate-phone.spec.js (Pixel 7, "Fast 4G", production build,
