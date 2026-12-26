@@ -18,4 +18,4 @@
 :is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .aitt-search li { color: #E6EAEE; }
 /* Beside the layer panel, not under it, on a window too narrow to centre the box clear of it (also 200% zoom). */
 @media (min-width: 641px) and (max-width: 944px) { .aitt-layer-panel ~ .aitt-search { left: 252px; right: 60px; transform: none; width: auto; max-width: 420px; } }
-@media (max-width: 640px) { .aitt-search { top: 56px; left: 10px; transform: none; width: calc(100% - 20px); } }
+@media (max-width: 640px) { .aitt-search { top: 56px; left: 10px; transform: none; width: calc(100% - 66px); } /* clear of the zoom buttons */ }

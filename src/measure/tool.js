@@ -38,7 +38,8 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
   function draw() {
     if (stopped) return;
     if (!map.getSource(SRC)) {
-      const now = { color, halo, ...colors?.() };
+      const c = colors?.() ?? {};
+      const now = { color: c.color ?? color, halo: c.halo ?? halo };
       map.addSource(SRC, { type: 'geojson', data: data() });
       const poly = ['==', ['geometry-type'], 'Polygon'];
       const line = ['==', ['geometry-type'], 'LineString'];

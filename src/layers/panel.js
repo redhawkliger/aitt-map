@@ -78,8 +78,9 @@ export function mountLayerPanel(map, el, { footer } = {}) {
       body.replaceChildren(...kids, ...(footer ? [footer] : []));
       if (had) {
         const same = body.contains(had) ? had : had.dataset.focus && body.querySelector(`[data-focus="${CSS.escape(had.dataset.focus)}"]`);
-        // The control is gone (its layer was removed): the nearest thing left, so the keyboard stays in the panel.
-        (same || [...body.querySelectorAll('.aitt-layer-remove')].at(-1) || [...body.querySelectorAll('.aitt-switch')].at(-1) || toggle).focus();
+        // The control is gone (its layer was removed): stay in the panel, but not on another remove button, which a
+        // held Enter key would press too.
+        (same || [...body.querySelectorAll('.aitt-switch')].at(-1) || footer?.querySelector('button, input:not([hidden]), select, a[href]') || toggle).focus();
       }
     }
   }

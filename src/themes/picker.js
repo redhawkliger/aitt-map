@@ -60,6 +60,7 @@ export function mountThemePicker(el, { themes, current, onPick, sample }) {
       b.setAttribute('aria-checked', String(b.dataset.theme === id));
       b.tabIndex = b.dataset.theme === id ? 0 : -1; // Tab reaches the current theme; the arrow keys reach the others
     }
+    if (!rows.some((b) => b.tabIndex === 0) && rows[0]) rows[0].tabIndex = 0; // a style of the page's own is on
   }
   list.append(...rows);
   if (sample) {

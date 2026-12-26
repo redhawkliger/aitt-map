@@ -157,6 +157,7 @@ hud.querySelector('[data-play]').addEventListener('click', (e) => {
 });
 hud.querySelector('[data-links]').addEventListener('change', (e) => {
   linksOn = e.target.checked;
+  redraw = true;
   if (map.getLayer('sim-links')) map.setLayoutProperty('sim-links', 'visibility', linksOn ? 'visible' : 'none');
 });
 
@@ -167,5 +168,7 @@ let pending;
 const whenRoadsAreIn = () => { if (map.isSourceLoaded('basemap')) reset(); else pending = setTimeout(whenRoadsAreIn, 200); };
 map.on('moveend', () => { clearTimeout(pending); pending = setTimeout(whenRoadsAreIn, 300); });
 reset();
+// Opened while the map data was away: start once the roads are in.
+map.on('sourcedata', (e) => { if (!links.length && e.sourceId === 'basemap' && e.tile) { clearTimeout(pending); pending = setTimeout(whenRoadsAreIn, 300); } });
 requestAnimationFrame(tick);
 window.__sim = { cars: () => cars.length, links: () => links.length };

@@ -110,3 +110,21 @@ test('one piece that keeps failing is asked for again, and is not called an outa
   expect(asked).toBeGreaterThanOrEqual(2);
   await expect(page.locator('.aitt-map-offline')).toHaveCount(0);
 });
+
+// Some pieces missing for good (one file of the map gone), the rest fine: the good part must never be covered for long.
+test('pieces that stay missing do not cover the part of the map that works', async ({ page }) => {
+  await page.goto('/demo/?center=-122.0436,37.5934&zoom=15');
+  await page.waitForFunction(() => window.__mapIdle === true, null, { timeout: 30_000 });
+  const covered = await page.evaluate(async () => {
+    const map = window.__map;
+    const bad = [1, 2, 3, 4].map((x) => ({ canonical: { z: 15, x, y: 1 } }));
+    const fail = () => { for (const tileID of bad) map.fire({ type: 'error', sourceId: 'basemap', tile: { tileID }, error: new Error('no') }); };
+    const real = map.refreshTiles.bind(map);
+    map.refreshTiles = (id, tiles) => { real(id, tiles.filter((t) => t.y > 1)); setTimeout(fail, 1000); };
+    fail(); // four in a row: this looks like an outage at first
+    const at = [];
+    for (let i = 0; i < 20; i++) { await new Promise((d) => { setTimeout(d, 1000); }); at.push(!!document.querySelector('.aitt-map-offline')); }
+    return at;
+  });
+  expect(covered.slice(8)).toEqual(Array(12).fill(false)); // found out within a few seconds, and it stays that way
+});

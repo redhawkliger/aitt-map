@@ -186,6 +186,8 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   const inARow = new Set(); // different pieces that failed since the last one that loaded
   // The message covers the map, so nobody can move it to make it ask again: it asks again by itself.
   const failed = new Map(); // pieces to ask for again
+  const known = new Set(); // pieces that failed before and have not loaded since: failing again is no news
+  const good = new Map(); // the last pieces that loaded
   let noSource = false; // the basemap file or list itself could not be read
   let timer = null; let wait = RETRY_MS;
   const retryLater = () => {
@@ -195,7 +197,11 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
       if (!source) return;
       const pieces = [...failed.values()];
       failed.clear();
-      if (noSource) { noSource = false; source.setUrl(source.url); } else if (pieces.length) map.refreshTiles('basemap', pieces);
+      if (noSource) { noSource = false; source.setUrl(source.url); }
+      // While the message is up, the pieces that worked too: if one of them loads, the map is mostly fine and the
+      // message goes. (By name: refreshTiles for a whole source leaves its failed pieces waiting for ever.)
+      else if (down) map.refreshTiles('basemap', [...pieces, ...good.values()]);
+      else if (pieces.length) map.refreshTiles('basemap', pieces);
     }, wait);
   };
   map.on('remove', () => clearTimeout(timer));
@@ -208,13 +214,21 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
       const { z, x, y } = e.tile.tileID.canonical;
       const key = `${z}/${x}/${y}`;
       failed.set(key, { z, x, y });
-      if (inARow.add(key).size >= OFFLINE_AFTER) goDown();
+      if (!known.has(key)) inARow.add(key);
+      known.add(key);
+      if (inARow.size >= OFFLINE_AFTER) goDown();
     }
     retryLater();
   });
   map.on('sourcedata', (e) => {
     if (e.sourceId !== 'basemap' || !e.tile || e.tile.state !== 'loaded') return;
-    inARow.clear(); wait = RETRY_MS;
+    const { z, x, y } = e.tile.tileID.canonical;
+    const key = `${z}/${x}/${y}`;
+    failed.delete(key); known.delete(key);
+    good.delete(key); good.set(key, { z, x, y });
+    if (good.size > 40) good.delete(good.keys().next().value);
+    if (!failed.size) wait = RETRY_MS;
+    inARow.clear(); noSource = false;
     if (down) { down = false; hideMessage(container); }
   });
   if (onStyle) map.once('style.load', () => onStyle(map));

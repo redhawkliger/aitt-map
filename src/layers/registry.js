@@ -237,6 +237,10 @@ export function setBasemapStyle(map, style, variant) {
 function swapStyle(map, style, variant, entries, fresh) {
   const r = reg(map);
   const dataIds = new Set(entries.flatMap((e) => e.layers.map((l) => l.id)));
+  // Named before the swap: "style.load" can fire inside setStyle, and what draws then (a measurement) asks for the name.
+  r.variant = variant;
+  const c = map.getContainer();
+  if (c?.dataset) c.dataset.mapVariant = variant;
   map.setStyle(style, {
     transformStyle: (prev, next) => {
       const carried = prev.layers.filter((l) => dataIds.has(l.id)).map((l) => fresh.get(l.id) ?? l);
@@ -256,8 +260,5 @@ function swapStyle(map, style, variant, entries, fresh) {
     },
   });
   if (entries.some((e) => e.layers.some(isGuard))) map.once('styledata', () => { try { ensureGuardImage(map); } catch { /* the image resolver adds it */ } });
-  r.variant = variant;
-  const c = map.getContainer();
-  if (c?.dataset) c.dataset.mapVariant = variant;
   changed(map);
 }

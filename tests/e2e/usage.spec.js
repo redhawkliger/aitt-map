@@ -63,9 +63,11 @@ test('the published page never asks the visitor\'s own computer for addresses', 
 
 test('changing your mind while a style is still loading: the last one picked is drawn', async ({ page }) => {
   let release; const held = new Promise((done) => { release = done; });
-  await page.route(/maplibre-contour/, async (r) => { await held; await r.continue(); });
+  let waiting = 0;
+  await page.route(/maplibre-contour/, async (r) => { waiting++; await held; await r.continue(); });
   await open(page);
   await themeButton(page).click(); await themeList(page).getByRole('radio', { name: /Topo/ }).click();
+  await expect.poll(() => waiting).toBeGreaterThan(0); // Topo really is still loading
   await themeButton(page).click(); await themeList(page).getByRole('radio', { name: /Day/ }).click();
   release();
   await page.waitForTimeout(2500);
@@ -225,4 +227,47 @@ test('the map shows when the keyboard is on it', async ({ page }) => {
   expect(ring[1]).toBe('solid');
   expect(ring[2]).toBeGreaterThanOrEqual(2);
   expect(ring[3]).toBeLessThanOrEqual(-ring[2]); // drawn inside: outside it, the edge of the window cuts it off
+});
+
+test('holding Enter on a remove button removes one layer, not all of them', async ({ page }) => {
+  await open(page);
+  await page.locator('input[type=file]').setInputFiles(['a', 'b', 'c'].map((n, i) => point(n, [-122.04 + i / 1000, 37.59])));
+  await expect(page.locator('.aitt-layer-remove')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Remove b' }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter'); // a held key repeats
+  await page.keyboard.up('Enter');
+  await expect(page.locator('.aitt-layer-remove')).toHaveCount(2);
+});
+
+test('search box details: up goes to the last result, coordinates can be sent again, a slow empty answer leaves nothing behind', async ({ page }) => {
+  await open(page);
+  await box(page).fill('sacramento');
+  const items = page.locator('.aitt-search li');
+  await expect(items.first()).toBeVisible();
+  await box(page).press('ArrowUp');
+  await expect(items.last()).toHaveAttribute('aria-selected', 'true');
+  await box(page).fill('38.58, -121.49');
+  await box(page).press('Enter');
+  await expect(box(page)).toHaveValue('38.58000, -121.49000');
+  await box(page).press('Enter');
+  await page.waitForTimeout(500);
+  await expect(page.locator('.aitt-search p')).toBeEmpty();
+  // Enter, then off to the map before the answer is in.
+  await page.evaluate(() => { const e = window.__search.engine; const real = e.search; e.search = async (...a) => { await new Promise((d) => { setTimeout(d, 700); }); return real(...a); }; });
+  await box(page).fill('zzzzqqq');
+  await box(page).press('Enter');
+  await page.mouse.click(640, 450);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.aitt-search p')).toBeEmpty();
+  // Cleared by the page while a search is running: the list stays shut.
+  await page.evaluate(() => { const b = window.__search.box; b.search('sacramento'); b.clear(); });
+  await page.waitForTimeout(1500);
+  await expect(items).toHaveCount(0);
+});
+
+test('on a narrow window the search box leaves the zoom buttons free', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await open(page);
+  const [s, z] = await page.evaluate(() => ['.aitt-search', '.maplibregl-ctrl-top-right .maplibregl-ctrl-group'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+  expect(s.right).toBeLessThanOrEqual(z.left);
 });

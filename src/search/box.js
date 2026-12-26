@@ -36,7 +36,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   let results = []; let active = -1; let timer; let running; let marker;
   let shownFor = null; // the typed words `results` belong to
   let went = null; // what the box says after going to a result
-  let going = false; // Enter was pressed and its search is still running
+  let going = 0; // searches started with Enter that are still running
   const say = (text) => { status.textContent = text; };
   const show = () => {
     list.replaceChildren(...results.map((r, i) => {
@@ -52,7 +52,10 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     input.setAttribute('aria-expanded', String(results.length > 0));
     if (active >= 0) input.setAttribute('aria-activedescendant', `aitt-search-${active}`); else input.removeAttribute('aria-activedescendant');
   };
-  const close = () => { results = []; active = -1; shownFor = null; show(); say(''); };
+  const close = () => {
+    clearTimeout(timer); running?.abort(); // a search still on its way must not open the list again
+    results = []; active = -1; shownFor = null; show(); say('');
+  };
   const unpin = () => { marker?.remove(); marker = null; };
   async function run(text) {
     running?.abort();
@@ -81,8 +84,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   async function pick(i) {
     const r = results[i];
     if (!r) return null;
-    input.value = went = [r.name, r.detail].filter(Boolean).join(', ');
-    clearTimeout(timer); running?.abort(); // a search still on its way must not open the list again
+    input.value = went = [r.name, r.kind === 'coordinates' ? '' : r.detail].filter(Boolean).join(', ');
     close();
     marker?.remove();
     const pin = document.createElement('div'); pin.className = 'aitt-search-pin';
@@ -100,16 +102,17 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!results.length && input.value.trim()) { clearTimeout(timer); await run(input.value); }
-      if (results.length) { active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; show(); }
+      if (results.length) { active = e.key === 'ArrowDown' ? (active + 1) % results.length : (active <= 0 ? results.length : active) - 1; show(); }
     } else if (e.key === 'Enter') {
       e.preventDefault(); clearTimeout(timer);
       // The list may still show the answers to the first few letters: go only to an answer to what is typed now.
       const typed = input.value;
       if (shownFor !== typed) {
-        going = true;
+        going++;
         await run(typed);
-        going = false;
+        going--;
         if (shownFor !== typed || input.value !== typed) return;
+        if (!results.length && document.activeElement !== input) { close(); return; } // gone elsewhere meanwhile
       }
       pick(Math.max(0, active));
     } else if (e.key === 'Escape') { e.stopPropagation(); close(); } // this Escape is for the box, not for a measurement
@@ -117,9 +120,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   // Back in the box after looking elsewhere: the answers to what is still typed there.
   input.addEventListener('focus', () => { if (input.value.trim() && input.value !== went) run(input.value); });
   input.addEventListener('blur', () => {
-    if (going) return;
-    clearTimeout(timer); running?.abort();
-    close();
+    if (!going) close();
   });
   return { search: run, pick, input, clear: () => { unpin(); input.value = ''; close(); } };
 }
