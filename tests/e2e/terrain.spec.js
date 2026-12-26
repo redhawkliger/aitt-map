@@ -148,7 +148,8 @@ test('Topo on the hosted terrain list: hill shading and contour lines in Califor
 
 // First view on a phone with terrain on: same method as gate-phone.spec.js (Pixel 7, "Fast 4G", production build,
 // cold cache, median of 5), on the US pieces with hill shading. The same view without terrain is timed for comparison.
-test('with terrain on, the first view on a phone still takes under 2 s', async ({ browser }) => {
+// INFORMATION ONLY, not a pass/fail limit: the map is a desktop tool (owner's decision, 2026-12-26).
+test('information only: time to the first view on a phone with terrain on', async ({ browser }, info) => {
   test.setTimeout(300_000);
   const { defaultBrowserType, ...pixel7 } = devices['Pixel 7'];
   const view = '/demo/?skin=day&basemap=/data/us/pieces.json'; // the gate's own view: Union City CA, zoom 15
@@ -171,5 +172,7 @@ test('with terrain on, the first view on a phone still takes under 2 s', async (
   const off = await time(view);
   const on = await time(view + '&terrain=1');
   writeFileSync(`${OUT}/terrain-phone.json`, JSON.stringify({ view: 'Union City CA, zoom 15, Day skin, US pieces', withoutTerrainMs: off, withTerrainMs: on, medianWithout: off[2], medianWith: on[2] }));
-  expect(on[2]).toBeLessThan(2000);
+  info.annotations.push({ type: 'information only', description: `phone first view with terrain ${on[2]} ms, without ${off[2]} ms (old target 2000 ms)` });
+  console.log(`phone first view (ms): with terrain ${on[2]}, without ${off[2]}`);
+  expect(on.every((t) => t > 0)).toBe(true); // the view did finish, all five times
 });

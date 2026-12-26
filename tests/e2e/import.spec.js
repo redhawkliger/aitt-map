@@ -59,7 +59,7 @@ async function offsets(page, layer, zoom, list = samples) {
 }
 const worst = (rows, key) => Math.max(...rows.map((r) => r[key]));
 
-test('a 10 MB shapefile dropped in shows in under 3 s, and nothing is uploaded', async ({ page }) => {
+test('a 10 MB shapefile dropped in shows in under 3 s, and nothing is uploaded', { tag: '@alone' }, async ({ page }) => {
   await page.goto(url([-121.9, 37.68], 10));
   await idle(page);
   const sent = [];
@@ -124,7 +124,7 @@ test('a shapefile with no projection file asks which projection, then lands in t
   expect(worst(rows, 'm')).toBeLessThan(1);
 });
 
-test('a layer of over 500 MB converted on the workstation shows its first view in under 2 s', async ({ page }) => {
+test('a layer of over 500 MB converted on the workstation shows its first view in under 2 s', { tag: '@alone' }, async ({ page }) => {
   const info = JSON.parse(readFileSync('data/layers/zip-code-areas.json', 'utf8'));
   const views = [];
   for (const [name, at, zoom] of [['whole US', [-98.5, 39.8], 4], ['Sacramento', [-121.4936, 38.5766], 11], ['a street', [-122.0436, 37.5934], 16]]) {

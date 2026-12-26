@@ -51,6 +51,17 @@ export function shpBox(bytes) {
   return [36, 44, 52, 60].map((at) => v.getFloat64(at, true));
 }
 
+// Both files say how long they should be. One that is shorter lost its end (a broken download or copy): the readers would
+// fail with programmers' words, or draw it with shapes or names missing.
+const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+const shpWhole = (b) => b.byteLength >= 100 && view(b).getInt32(24) * 2 <= b.byteLength;
+const dbfWhole = (b) => {
+  if (b.byteLength < 33) return false;
+  const v = view(b); const start = v.getUint16(8, true); const row = v.getUint16(10, true);
+  return start > 32 && row > 0 && start + row * v.getUint32(4, true) <= b.byteLength;
+};
+const damaged = (name) => new Error(`"${name}" is damaged or cut short. Copy or download it again.`);
+
 function eachPoint(geom, fn) {
   if (!geom) return;
   if (geom.type === 'GeometryCollection') { for (const g of geom.geometries) eachPoint(g, fn); return; }
@@ -102,11 +113,15 @@ export async function readLayerFiles(files, { projection, limit = BROWSER_LIMIT 
     if (ext(f.name) === 'zip') {
       const { unzipSync } = await import('fflate');
       // Only the parts we read are unpacked, and never more than the limit allows (a zip can hide a huge file).
-      const inside = unzipSync(bytes, { filter: (e) => {
+      let inside;
+      try { inside = unzipSync(bytes, { filter: (e) => {
         if (e.name.includes('__MACOSX') || !['shp', 'dbf', 'prj', 'cpg', 'geojson', 'json'].includes(ext(e.name))) return false;
         if (e.originalSize > limit) throw new TooLargeError(stem(e.name), e.originalSize, limit);
         return true;
-      } });
+      } }); } catch (err) {
+        if (err instanceof TooLargeError) throw err;
+        throw new Error(`"${f.name}" cannot be opened as a zip file. It may be damaged: copy or download it again.`);
+      }
       for (const [name, b] of Object.entries(inside)) parts.set(name.slice(name.lastIndexOf('/') + 1), b);
     } else parts.set(f.name, bytes);
   }
@@ -119,14 +134,16 @@ export async function readLayerFiles(files, { projection, limit = BROWSER_LIMIT 
       const shpBytes = parts.get(name); const dbf = part(base, 'dbf'); const prj = part(base, 'prj'); const cpg = part(base, 'cpg');
       const size = shpBytes.byteLength + (dbf?.byteLength ?? 0);
       if (size > limit) throw new TooLargeError(base, size, limit);
+      if (!shpWhole(shpBytes)) throw damaged(name);
+      if (dbf && !dbfWhole(dbf)) throw damaged(`${base}.dbf`);
       const box = shpBox(shpBytes);
       let from; let label;
       if (prj) { from = text(prj); label = 'from its .prj file'; }
       else if (projection != null) { from = await projectionText(projection); label = String(projection); }
       else if (lonLat(box)) { from = undefined; label = 'longitude and latitude (no .prj file)'; }
       else throw new NeedsProjectionError(base, box);
-      const { default: shp } = await import('shpjs');
-      const data = await shp({ shp: shpBytes, ...(dbf ? { dbf } : {}), ...(cpg ? { cpg: text(cpg) } : {}), ...(from ? { prj: from } : {}) });
+      const [{ parseShp, combine }, { readTable }] = await Promise.all([import('shpjs'), import('./dbf.js')]);
+      const data = combine([parseShp(shpBytes, from), dbf ? readTable(dbf, cpg && text(cpg)) : undefined]);
       layers.push(finish(base, data, label));
     } else if (['geojson', 'json'].includes(ext(name))) {
       const bytes = parts.get(name);

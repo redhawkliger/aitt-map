@@ -57,6 +57,16 @@ describe('reading a layer file in the browser', () => {
     await expect(readLayerFiles([{ name: 'notes.txt', bytes: new Uint8Array(3) }])).rejects.toThrow(/No shapefile/);
     await expect(readLayerFiles([{ name: 'bad.geojson', bytes: new TextEncoder().encode('{{{') }])).rejects.toThrow(/not valid GeoJSON/);
   });
+  it('a damaged or cut-off file is refused in plain words, never drawn with parts missing', async () => {
+    const shp = file('parcels-noprj.shp').bytes; const dbf = file('parcels-noprj.dbf').bytes;
+    const read = (...parts) => readLayerFiles(parts.map(([name, bytes]) => ({ name, bytes })), { projection: 2227 });
+    await expect(read(['x.zip', new TextEncoder().encode('PK nonsense')])).rejects.toThrow('"x.zip" cannot be opened as a zip file');
+    for (const size of [0, 60, 190, shp.length - 8]) await expect(read(['x.shp', shp.subarray(0, size)]), `shp ${size}`).rejects.toThrow('"x.shp" is damaged or cut short');
+    for (const size of [0, 20, 60, dbf.length - 30]) await expect(read(['x.shp', shp], ['x.dbf', dbf.subarray(0, size)]), `dbf ${size}`).rejects.toThrow('"x.dbf" is damaged or cut short');
+    const wild = dbf.slice(); wild.fill(255, 4, 8); // says it has four thousand million rows
+    await expect(read(['x.shp', shp], ['x.dbf', wild])).rejects.toThrow('"x.dbf" is damaged or cut short');
+    expect((await read(['x.shp', shp], ['x.dbf', dbf]))[0].count).toBe(2);
+  });
   it('refuses a file over the limit and points at the workstation converter', async () => {
     const err = await readLayerFiles([file('points.zip')], { limit: 50 }).catch((e) => e);
     expect(err).toBeInstanceOf(TooLargeError);

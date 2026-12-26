@@ -16,6 +16,9 @@ npm install
 npm run basemap   # once: cuts California out of the newest Protomaps build → data/california.pmtiles (~1.5 GB, under a minute)
 npm run dev       # the demo page
 npm test          # unit (Vitest) + browser (Playwright) tests
+npx playwright test tests/e2e/looks.spec.js        # the five styles at five places, against approved pictures
+npx playwright test tests/e2e/map-features.spec.js # what is drawn and what a click finds, asked of the map itself (geowright)
+npm run check:files   # needs PMTILES=<path of the pmtiles tool>; every map file on disk: sound, and holding what the styles read
 ```
 
 The basemap tool is go-pmtiles 1.31.2 (downloaded into `bin/` on first run). California, bbox
