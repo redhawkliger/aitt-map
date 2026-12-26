@@ -12,7 +12,10 @@
 .aitt-search li[aria-selected='true'], .aitt-search li:hover { background: var(--sf-hover, rgba(127, 127, 127, 0.18)); }
 .aitt-search p { margin: 6px 0 0; padding: 7px 10px; border-radius: 10px; font-size: 13px; color: var(--sf-text, #13181d); background: var(--sf-surface-raised, #fff);
   border: 1px solid var(--sf-border, rgba(127, 127, 127, 0.35)); }
+.aitt-search p:empty { position: absolute; margin: 0; padding: 0; border: 0; } /* kept (not hidden), so a screen reader announces the next message */
 .aitt-search-pin { width: 16px; height: 16px; border-radius: 50%; background: #d4002a; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
 :is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .aitt-search :is(input, ul, p) { background: rgba(21, 26, 31, 0.94); color: #E6EAEE; border-color: #29323B; }
 :is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .aitt-search li { color: #E6EAEE; }
+/* Beside the layer panel, not under it, on a window too narrow to centre the box clear of it (also 200% zoom). */
+@media (min-width: 641px) and (max-width: 944px) { .aitt-layer-panel ~ .aitt-search { left: 252px; right: 60px; transform: none; width: auto; max-width: 420px; } }
 @media (max-width: 640px) { .aitt-search { top: 56px; left: 10px; transform: none; width: calc(100% - 20px); } }

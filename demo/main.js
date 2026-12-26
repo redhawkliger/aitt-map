@@ -109,11 +109,14 @@ if (map) {
   window.__data = { add: (o) => addDataLayer(map, pointsLayer(tokens, theme.id, o)), remove: (id) => removeDataLayer(map, id) };
   const themeBox = document.createElement('div');
   map.getContainer().appendChild(themeBox);
+  let picks = 0;
   window.__themes = mountThemePicker(themeBox, { themes: THEMES, current: theme.id,
     sample: { label: 'Show sample crash dots', on: q.get('sample') === '1', onChange: showSample },
     onPick: async (t) => {
       window.__mapIdle = false;
+      const mine = ++picks;
       const style = t.id === 'day' ? buildStyle(readTokens(), skin, styleOpts(TERRAIN)) : await themeStyleFor(t);
+      if (mine !== picks) return; // another theme was picked while this one was loading
       theme = t;
       setBasemapStyle(map, style, t.id);
       map.getContainer().dataset.mapVariant = variant; // the buttons and panels keep their light look on every theme
@@ -139,14 +142,15 @@ map?.once('idle', () => { window.__mapIdleAt = performance.now(); addRoadDetails
 // then never fires another. One more redraw guarantees an idle after we start listening.
 map?.triggerRepaint();
 
-// Search: Photon on this computer when it is running, our own search files otherwise. ?photon=off uses the files only;
+// Search: Photon on this computer when it is running (development only: a published page has no business asking the
+// visitor's own computer; give VITE_PHOTON_URL to build with a hosted one), our own search files otherwise. ?photon=off uses the files only;
 // ?search=<folder> points at other search files.
 // Mounted after the first view, so the box costs the first view nothing.
 const addSearch = () => {
   const box = document.createElement('div');
   map.getContainer().appendChild(box);
   const engine = createSearch({ base: dataUrl(q.get('search'), import.meta.env.VITE_SEARCH_URL ?? '/data/us/search', env),
-    photon: q.get('photon') === 'off' ? null : (import.meta.env.VITE_PHOTON_URL ?? 'http://localhost:2322') });
+    photon: q.get('photon') === 'off' ? null : (import.meta.env.VITE_PHOTON_URL ?? (env.dev ? 'http://localhost:2322' : null)) });
   window.__search = { engine, box: mountSearchBox(map, box, engine) };
 };
 

@@ -8,7 +8,7 @@
 .aitt-import-btn:focus-visible, .aitt-import-ask select:focus-visible, .aitt-import-ask button:focus-visible { outline: 2px solid var(--p-on, #1F5FAD); outline-offset: 2px; }
 .aitt-import-hint { font-size: 11px; color: var(--p-muted, #57636F); }
 .aitt-import-status { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
-.aitt-import-status:empty { display: none; }
+.aitt-import-status:empty { position: absolute; } /* no room taken, but still there for a screen reader to announce from */
 .aitt-import-status[data-kind="error"] { color: #A3122E; }
 .aitt-import-ask { display: grid; gap: 6px; font-size: 12px; }
 .aitt-import-ask[hidden] { display: none; }

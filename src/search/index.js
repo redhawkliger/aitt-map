@@ -45,11 +45,16 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
   const files = new Map();
   const file = (path) => {
     if (!files.has(path)) {
-      files.set(path, get(`${base}/${path}`).then((r) => (r.ok ? r.json() : null)).catch(() => { files.delete(path); return null; }));
+      files.set(path, get(`${base}/${path}`).then((r) => {
+        if (r.ok) return r.json();
+        if (r.status === 404) return null; // no such file: remember that
+        throw new Error(`HTTP ${r.status}`); // the server is having trouble: ask again next time
+      }).catch(() => { files.delete(path); return null; }));
     }
     return files.get(path);
   };
   let photonDownUntil = 0;
+  let photonAnswered = false;
 
   /** Cities that fit typed words, best first; with no words, the cities nearest `near`. */
   async function findCities(text, near, limit = 3) {
@@ -135,7 +140,9 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
       const r = await get(`${photon}/api?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`,
         { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       if (!r.ok) throw new Error(`Photon HTTP ${r.status}`);
-      return (await r.json()).features;
+      const { features } = await r.json();
+      photonAnswered = true;
+      return features;
     } catch (err) {
       if (signal?.aborted) throw err;
       photonDownUntil = Date.now() + 30_000; // do not wait on a stopped Photon at every keystroke
@@ -208,5 +215,8 @@ export function createSearch({ base = '/data/us/search', photon = 'http://localh
     return done(merged);
   }
 
-  return { search, photonIsUp: () => !!photon && Date.now() >= photonDownUntil };
+  /** Is there anything to search in? False when neither Photon nor the search files can be reached. */
+  const available = async () => (photonAnswered && Date.now() >= photonDownUntil) || (await file('cities.json')) !== null;
+
+  return { search, available, photonIsUp: () => !!photon && Date.now() >= photonDownUntil };
 }

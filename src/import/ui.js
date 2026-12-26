@@ -8,7 +8,7 @@ const h = (tag, attrs = {}, ...kids) => {
   el.append(...kids);
   return el;
 };
-const KIND = { points: 'points', lines: 'lines', polygons: 'areas', mixed: 'shapes' };
+const KIND = { points: 'point', lines: 'line', polygons: 'area', mixed: 'shape' };
 
 /**
  * "Add a layer": a button (and drag and drop onto the map) that opens a shapefile or GeoJSON file from the user's
@@ -33,6 +33,12 @@ export function mountImport(map, el, { limit, fit = true, onAdded } = {}) {
   const say = (msg, kind = 'ok') => { status.textContent = msg; status.dataset.kind = kind; };
 
   let n = 0;
+  // "… added" stays only while a layer it speaks of is on the map.
+  let spokenOf = [];
+  map.on('aitt:layers', () => {
+    if (!spokenOf.length || listLayers(map).some((l) => spokenOf.includes(l.id))) return;
+    spokenOf = []; say('');
+  });
   function add(layer) {
     const taken = new Set(listLayers(map).map((l) => l.id));
     let id; do { id = `import-${++n}`; } while (taken.has(id));
@@ -44,6 +50,7 @@ export function mountImport(map, el, { limit, fit = true, onAdded } = {}) {
 
   async function addFiles(files, { projection } = {}) {
     ask.hidden = true;
+    spokenOf = [];
     say('Reading…');
     const started = performance.now();
     let layers;
@@ -57,7 +64,8 @@ export function mountImport(map, el, { limit, fit = true, onAdded } = {}) {
     const added = layers.map(add);
     const box = added.reduce((b, l) => [Math.min(b[0], l.bounds[0]), Math.min(b[1], l.bounds[1]), Math.max(b[2], l.bounds[2]), Math.max(b[3], l.bounds[3])], [180, 90, -180, -90]);
     if (fit) map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: 60, maxZoom: 17, duration: 0 });
-    say(added.map((l) => `${l.name}: ${l.count.toLocaleString('en-US')} ${KIND[l.kind]} added`).join('. ') + '.');
+    say(added.map((l) => `${l.name}: ${l.count.toLocaleString('en-US')} ${KIND[l.kind]}${l.count === 1 ? '' : 's'} added`).join('. ') + '.');
+    spokenOf = added.map((l) => l.id);
     for (const l of added) { l.ms = performance.now() - started; onAdded?.(l); }
     return added;
   }

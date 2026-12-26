@@ -18,9 +18,25 @@ export function mountThemePicker(el, { themes, current, onPick, sample }) {
   el.className = 'aitt-themes';
   let now = current;
   const name = h('strong');
-  const toggle = h('button', { type: 'button', className: 'aitt-themes-toggle', attrs: { 'aria-haspopup': 'true', 'aria-expanded': 'false' } }, 'Theme: ', name);
+  const toggle = h('button', { type: 'button', className: 'aitt-themes-toggle', attrs: { 'aria-expanded': 'false' } }, 'Theme: ', name);
   const list = h('div', { className: 'aitt-themes-list', hidden: true, attrs: { role: 'radiogroup', 'aria-label': 'Map theme' } });
-  const open = (yes) => { list.hidden = !yes; toggle.setAttribute('aria-expanded', String(yes)); };
+  const outside = (e) => { if (!el.contains(e.target)) open(false); };
+  const onEscape = (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation(); // this Escape closes the list; it does not also cancel a measurement
+    const inside = el.contains(document.activeElement);
+    open(false);
+    if (inside) toggle.focus();
+  };
+  const open = (yes) => {
+    list.hidden = !yes;
+    toggle.setAttribute('aria-expanded', String(yes));
+    // Listened for only while the list is open.
+    const change = yes ? 'addEventListener' : 'removeEventListener';
+    document[change]('pointerdown', outside, true);
+    document[change]('keydown', onEscape, true);
+    if (yes) rows.find((b) => b.dataset.theme === now)?.focus();
+  };
   const swatch = (t) => h('span', { className: 'aitt-themes-swatch', attrs: { 'aria-hidden': 'true' },
     style: `background: linear-gradient(135deg, ${t.colors.earth} 0 40%, ${t.colors.water} 40% 62%, ${t.colors.park} 62% 80%, ${t.colors['road-highway']} 80% 90%, ${t.colors.measure} 90%); border-color: ${t.colors.casing}` });
   const rows = themes.map((t) => {
@@ -28,9 +44,11 @@ export function mountThemePicker(el, { themes, current, onPick, sample }) {
       swatch(t), h('span', { className: 'aitt-themes-text' }, h('span', { className: 'aitt-themes-name' }, t.name),
         h('span', { className: 'aitt-themes-tag' }, `Best for: ${t.bestFor}`)));
     b.addEventListener('click', async () => {
-      if (t.id === now) return open(false);
+      const same = t.id === now;
       set(t.id);
       open(false);
+      toggle.focus();
+      if (same) return;
       await onPick(t);
     });
     return b;
@@ -38,7 +56,10 @@ export function mountThemePicker(el, { themes, current, onPick, sample }) {
   function set(id) {
     now = id;
     name.textContent = themes.find((t) => t.id === id)?.name ?? id;
-    for (const b of rows) b.setAttribute('aria-checked', String(b.dataset.theme === id));
+    for (const b of rows) {
+      b.setAttribute('aria-checked', String(b.dataset.theme === id));
+      b.tabIndex = b.dataset.theme === id ? 0 : -1; // Tab reaches the current theme; the arrow keys reach the others
+    }
   }
   list.append(...rows);
   if (sample) {
@@ -47,7 +68,15 @@ export function mountThemePicker(el, { themes, current, onPick, sample }) {
     list.append(h('label', { className: 'aitt-themes-sample' }, box, sample.label));
   }
   toggle.addEventListener('click', () => open(list.hidden));
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); toggle.focus(); } });
+  // The arrow keys move along the list; Enter or Space picks (a whole map style is too much to load at every step).
+  list.addEventListener('keydown', (e) => {
+    const at = rows.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (at < 0 || to === undefined) return;
+    e.preventDefault();
+    rows[(to + rows.length) % rows.length].focus();
+  });
+  el.addEventListener('focusout', (e) => { if (e.relatedTarget && !el.contains(e.relatedTarget)) open(false); });
   el.append(list, toggle);
   set(now);
   return { set };

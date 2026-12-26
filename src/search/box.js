@@ -25,16 +25,18 @@ export function goTo(map, result) {
 /**
  * @param {import('maplibre-gl').Map} map
  * @param {HTMLElement} el
- * @param {{search: Function}} engine  from createSearch()
+ * @param {{search: Function, available?: () => Promise<boolean>}} engine  from createSearch()
  * @param {{placeholder?: string, wait?: number}} [opts]  wait: ms of quiet typing before searching
  */
 export function mountSearchBox(map, el, engine, { placeholder = 'Search a place, address or intersection', wait = 80 } = {}) {
   el.className = 'aitt-search';
-  el.innerHTML = '<input type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="aitt-search-list" aria-autocomplete="list"><ul id="aitt-search-list" role="listbox" hidden></ul><p role="status" hidden></p>';
+  el.innerHTML = '<input type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="aitt-search-list" aria-autocomplete="list"><ul id="aitt-search-list" role="listbox" hidden></ul><p role="status"></p>';
   const input = el.querySelector('input'); const list = el.querySelector('ul'); const status = el.querySelector('p');
   input.placeholder = placeholder; input.setAttribute('aria-label', 'Search the map');
   let results = []; let active = -1; let timer; let running; let marker;
-  const say = (text) => { status.textContent = text; status.hidden = !text; };
+  let shownFor = null; // the typed words `results` belong to
+  let going = false; // Enter was pressed and its search is still running
+  const say = (text) => { status.textContent = text; };
   const show = () => {
     list.replaceChildren(...results.map((r, i) => {
       const li = document.createElement('li');
@@ -49,6 +51,8 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     input.setAttribute('aria-expanded', String(results.length > 0));
     if (active >= 0) input.setAttribute('aria-activedescendant', `aitt-search-${active}`); else input.removeAttribute('aria-activedescendant');
   };
+  const close = () => { results = []; active = -1; shownFor = null; show(); say(''); };
+  const unpin = () => { marker?.remove(); marker = null; };
   async function run(text) {
     running?.abort();
     running = new AbortController();
@@ -57,8 +61,14 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     try {
       const found = await engine.search(text, { near: [c.lng, c.lat], signal: mine.signal });
       if (mine.signal.aborted) return found;
-      results = found; active = -1;
-      say(text.trim() && !found.length ? 'Nothing found. The map stays where it is.' : '');
+      let message = '';
+      if (text.trim() && !found.length) {
+        const canSearch = (await engine.available?.()) ?? true;
+        if (mine.signal.aborted) return found;
+        message = canSearch ? 'Nothing found. The map stays where it is.' : "Place search isn't available here. Coordinates such as 38.58, -121.49 work.";
+      }
+      results = found; active = -1; shownFor = text;
+      say(message);
       show();
       el.dispatchEvent(new CustomEvent('aitt:results', { detail: { text, results: found } }));
       return found;
@@ -71,7 +81,8 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     const r = results[i];
     if (!r) return null;
     input.value = [r.name, r.detail].filter(Boolean).join(', ');
-    results = []; show();
+    clearTimeout(timer); running?.abort(); // a search still on its way must not open the list again
+    close();
     marker?.remove();
     const pin = document.createElement('div'); pin.className = 'aitt-search-pin';
     marker = new Marker({ element: pin });
@@ -80,17 +91,31 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
     el.dispatchEvent(new CustomEvent('aitt:went', { detail: { result: r, ms } }));
     return { result: r, ms };
   }
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(input.value), wait); });
+  input.addEventListener('input', () => {
+    if (!input.value.trim()) unpin(); // an emptied box means the search is over
+    clearTimeout(timer); timer = setTimeout(() => run(input.value), wait);
+  });
   input.addEventListener('keydown', async (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (results.length) { active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; show(); }
     } else if (e.key === 'Enter') {
       e.preventDefault(); clearTimeout(timer);
-      if (!results.length) await run(input.value);
+      // The list may still show the answers to the first few letters: go only to an answer to what is typed now.
+      const typed = input.value;
+      if (shownFor !== typed) {
+        going = true;
+        await run(typed);
+        going = false;
+        if (shownFor !== typed || input.value !== typed) return;
+      }
       pick(Math.max(0, active));
-    } else if (e.key === 'Escape') { results = []; show(); say(''); }
+    } else if (e.key === 'Escape') { e.stopPropagation(); close(); } // this Escape is for the box, not for a measurement
   });
-  input.addEventListener('blur', () => { results = []; show(); });
-  return { search: run, pick, input, clear: () => { marker?.remove(); input.value = ''; results = []; show(); say(''); } };
+  input.addEventListener('blur', () => {
+    if (going) return;
+    clearTimeout(timer); running?.abort();
+    close();
+  });
+  return { search: run, pick, input, clear: () => { unpin(); input.value = ''; close(); } };
 }

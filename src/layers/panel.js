@@ -63,7 +63,7 @@ export function mountLayerPanel(map, el, { footer } = {}) {
         ...rows.map((l) => h('div', { class: 'aitt-layer-row' },
           h('label', { class: 'aitt-layer-line' },
             h('span', { class: 'aitt-layer-name', title: l.name }, l.name),
-            ...(l.removable ? [h('button', { type: 'button', class: 'aitt-layer-remove', 'aria-label': `Remove ${l.name}`, title: 'Remove',
+            ...(l.removable ? [h('button', { type: 'button', class: 'aitt-layer-remove', 'aria-label': `Remove ${l.name}`, title: 'Remove', 'data-focus': `remove:${l.id}`,
               onclick: (e) => { e.preventDefault(); removeDataLayer(map, l.id); } }, '×')] : []),
             h('input', { type: 'checkbox', role: 'switch', class: 'aitt-switch', 'aria-label': l.name, checked: l.visible, 'data-focus': `switch:${l.id}`,
               onchange: (e) => setLayerVisible(map, l.id, e.target.checked) })),
@@ -73,10 +73,14 @@ export function mountLayerPanel(map, el, { footer } = {}) {
     const key = JSON.stringify([variant, layers.map((l) => [l.id, l.visible])]);
     if (key !== body.dataset.key) {
       // Keyboard and screen-reader users keep their place: refocus the same control after the rebuild.
-      const focused = body.contains(document.activeElement) ? document.activeElement.dataset.focus : undefined;
+      const had = body.contains(document.activeElement) ? document.activeElement : null;
       body.dataset.key = key;
       body.replaceChildren(...kids, ...(footer ? [footer] : []));
-      if (focused) body.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+      if (had) {
+        const same = body.contains(had) ? had : had.dataset.focus && body.querySelector(`[data-focus="${CSS.escape(had.dataset.focus)}"]`);
+        // The control is gone (its layer was removed): the nearest thing left, so the keyboard stays in the panel.
+        (same || [...body.querySelectorAll('.aitt-layer-remove')].at(-1) || [...body.querySelectorAll('.aitt-switch')].at(-1) || toggle).focus();
+      }
     }
   }
   map.on('aitt:layers', render);
