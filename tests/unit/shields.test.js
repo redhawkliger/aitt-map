@@ -110,11 +110,35 @@ describe('route shields (docs/themes-prd.md, revision 2)', () => {
     expect(drawn({ ...major, ref: 'I 5 BUS;CA 265;US 99 Hist', network: 'US:I:Business:Loop', shield_text: '5', network_1: 'US:I:Business:Loop', shield_text_1: '5',
       network_2: 'US:US:Historic', shield_text_2: '99', network_3: 'US:CA', shield_text_3: '265' })).toBe('ca 265');
     expect(drawn({ kind: 'highway', ref: 'CA 15', network: 'US:I:Future', shield_text: '15', network_1: 'US:I:Future', shield_text_1: '15', network_2: 'US:CA', shield_text_2: '15' })).toBe('ca 15');
-    // on its own, such a route keeps the shield it had
-    expect(drawn(hist)).toBe('us 99');
+    // on its own, a business route keeps its own green shield
     expect(drawn({ ...major, network: 'US:I:Business:Loop', shield_text: '80', network_1: 'US:I:Business:Loop', shield_text_1: '80' })).toBe('ibus 80');
     // two current routes: the first one still wins
     expect(drawn({ kind: 'highway', network: 'US:I', shield_text: '15', network_1: 'US:I', shield_text_1: '15', network_2: 'US:CA', shield_text_2: '18' })).toBe('i 15');
+  });
+  /** A road with these routes, listed the way the tiles list them. */
+  const road = (...routes) => Object.assign({ ...major, network: routes[0][0], shield_text: routes[0][1] },
+    ...routes.map(([network, text], i) => ({ [`network_${i + 1}`]: network, [`shield_text_${i + 1}`]: text })));
+  it('a historic or old route never gets a shield: it would look like a route in use', () => {
+    expect(drawn(road(['US:US:Historic', '40']))).toBeNull(); // 16th Street, Sacramento
+    expect(drawn(road(['US:US:Historic', '6'], ['US:US:Historic', '99']))).toBeNull(); // San Fernando Road
+    expect(drawn(road(['US:US:Old', '66']))).toBeNull();
+    expect(drawn(road(['US:CA:Old', '42']))).toBeNull(); // Manchester Avenue, Los Angeles
+    expect(drawn(road(['US:CA:Historic', '163']))).toBeNull();
+    expect(drawn(road(['US:US:Historic', '80'], ['US:CA:Historic', '163']))).toBeNull();
+    expect(drawn(road(['US:US:Historic', '66'], ['US:Auto:Trail', 'NOTR']))).toBeNull(); // an old named trail, not a route number
+    // a county whose name starts with "Old" is not an old route
+    expect(drawn(road(['US:KY:Oldham', '12']))).toBe('county 12');
+  });
+  it('a historic or old route gives way to any route in use on the same road, however far down the list', () => {
+    expect(drawn(road(['US:US:Historic', '6'], ['US:US:Historic', '66'], ['US:US:Historic', '99'], ['US:CA', '110']))).toBe('ca 110'); // Arroyo Seco Parkway
+    expect(drawn(road(['US:US:Historic', '99'], ['US:CA:CR', 'A8']))).toBe('county A8'); // South Main Street
+    expect(drawn(road(['US:US:Historic', '99'], ['US:CA:Business', '99']))).toBe('ca 99'); // Union Avenue
+    expect(drawn(road(['US:US:Old', '101'], ['US:CA', '271']))).toBe('ca 271');
+    // a main route goes before a county or business one
+    expect(drawn(road(['US:US:Historic', '99'], ['US:CA:Business', '99'], ['US:CA', '204']))).toBe('ca 204');
+    // the route in use is listed first: nothing changes
+    expect(drawn(road(['US:I', '40'], ['US:US:Historic', '66']))).toBe('i 40');
+    expect(drawn(road(['US:I:Business:Loop', '8'], ['US:US:Historic', '80']))).toBe('ibus 8');
   });
   it('a road with only its number written on it ("CA 187") gets the shield too', () => {
     for (const n of ['109', '114', '187', '222', '283']) expect(drawn({ ...major, ref: `CA ${n}` })).toBe(`ca ${n}`);

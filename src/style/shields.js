@@ -44,23 +44,32 @@ export function shieldKind(network, { stateShields = true } = {}) {
   return 'county'; // "US:NJ:Bergen": a county's own network
 }
 
-/** Historic, future and business routes: a road's current route goes before these. */
-const SIDE_ROUTES = ['US:US:Historic', 'US:I:Future', 'US:I:Business'];
+/** Future and business routes: a road's main route goes before these. */
+const SIDE_ROUTES = ['US:I:Future', 'US:I:Business'];
+const LISTED = [2, 3, 4, 5]; // the tiles' places for a road's other routes
 const STATE_CODES = ('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' ');
 const str = (name) => ['to-string', ['get', name]]; // a missing value reads as ''
 
 /**
  * The route a road's shield shows, as map-style expressions: its network and its number ('' for no shield).
  * The tiles list every route a road carries (network_1, _2, _3) and repeat the first one as network / shield_text.
- *  - A historic, future or business route can come first (CA 263 is also Historic US 99): the current route wins.
+ *  - A route no longer in use ("US:US:Historic", "US:CA:Old") never shows: on a shield it would look like a current
+ *    one. Another route on the same road shows instead (CA 263 is also Historic US 99), or there is no shield.
+ *  - A future or business route can come first too: the road's main route wins.
  *  - Some roads have only the written number, ref "CA 187", and no route: that number is read when it is plainly a
  *    state, US or Interstate route. Ramps are left out.
  */
 export function shownRoute() {
   const n = ['var', 'n'];
   const side = ['any', ...SIDE_ROUTES.map((r) => ['==', ['slice', n, 0, r.length], r])];
-  const current = (i) => ['match', str(`network_${i}`), ['US:I', 'US:US', ...STATE_CODES.map((c) => `US:${c}`)], ['!=', str(`shield_text_${i}`), ''], false];
-  const listed = (field) => ['let', 'n', str('network'), ['case', ['!', side], str(field), current(2), str(`${field}_2`), current(3), str(`${field}_3`), str(field)]];
+  const old = (name) => ['any', ['>=', ['index-of', ':Historic', name], 0], ['==', ['slice', name, -4], ':Old']];
+  // "US:I", "US:US" or a state ("US:CA"): written short, because the map reads this rule several times over
+  const main = (i) => ['all', ['!=', str(`shield_text_${i}`), ''], ['==', ['slice', str(`network_${i}`), 0, 3], 'US:'],
+    ['any', ['==', ['length', str(`network_${i}`)], 5], ['==', str(`network_${i}`), 'US:I']]];
+  const inUse = (i) => ['all', ['!=', str(`shield_text_${i}`), ''], ['!=', str(`network_${i}`), 'US:Auto:Trail'], ['!', old(str(`network_${i}`))]];
+  const pick = (test, field) => LISTED.flatMap((i) => [test(i), str(`${field}_${i}`)]);
+  const listed = (field) => ['let', 'n', str('network'), ['case', ['!', ['any', side, old(n)]], str(field),
+    ...pick(main, field), side, str(field), ...pick(inUse, field), '']];
   // ref "CA 187;NV 28": the first number, cut into its letters and its digits
   const r = ['var', 'r'];
   const written = (then) => ['let', 'r', ['let', 'all', ['concat', str('ref'), ';'], ['slice', ['var', 'all'], 0, ['index-of', ';', ['var', 'all']]]],
@@ -172,7 +181,7 @@ export function shieldLayer(layer, { stateShields = true, font = 'Overpass SemiB
     filter: ['all', ['match', ['get', 'kind'], ['highway', 'major_road'], true, false], ['let', 'chars', chars, ['all', ['>', ['var', 'chars'], 0], ['<=', ['var', 'chars'], 5]]]],
     layout: { ...layer.layout,
       'text-field': number,
-      'icon-image': ['concat', 'aitt-shield/', kind, '/', ['case', ['<=', chars, 2], 'a', ['==', chars, 3], 'b', 'c']],
+      'icon-image': ['concat', 'aitt-shield/', kind, '/', ['step', chars, 'a', 3, 'b', 4, 'c']],
       'icon-size': 0.8, 'text-font': [font], 'text-size': 9.5, 'text-letter-spacing': 0.02,
       'text-offset': ['match', kind, ['i', 'ibus'], ['literal', [0, 0.36]], 'county', ['literal', [0, -0.05]], ['literal', [0, 0.04]]] },
     paint: { ...layer.paint, 'text-color': ['match', kind, ['i', 'ibus', 'ca'], C.white, 'county', C.yellow, C.black] } };
