@@ -154,3 +154,75 @@ test('the page has a real name and a main region', async ({ page }) => {
   await expect(page).toHaveTitle('AI Transportation Tools map');
   await expect(page.getByRole('main')).toBeVisible();
 });
+
+const point = (name, at) => ({ name: `${name}.geojson`, mimeType: 'application/json',
+  buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: at } }] })) });
+
+test('a long file name and many layers stay inside the panel, and the panel inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await open(page);
+  await page.locator('input[type=file]').setInputFiles([point('A_very_long_shapefile_name_from_the_county_2026_final_v3_revised', [-122.04, 37.59]),
+    ...Array.from({ length: 9 }, (_, i) => point(`layer ${i}`, [-122.04 + i / 1000, 37.59]))]);
+  await expect(page.locator('.aitt-layer-remove')).toHaveCount(10);
+  const got = await page.evaluate(() => {
+    const body = document.querySelector('.aitt-layer-body');
+    const panel = document.querySelector('.aitt-layer-panel').getBoundingClientRect();
+    const scale = document.querySelector('.maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale').getBoundingClientRect();
+    return { tooWide: body.scrollWidth - body.clientWidth, right: Math.max(...[...body.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right)) <= panel.right, clearOfScale: panel.bottom <= scale.top };
+  });
+  expect(got).toEqual({ tooWide: 0, right: true, clearOfScale: true });
+  // "Add a layer" is under the ten rows: it can be scrolled to and pressed.
+  const add = page.getByRole('button', { name: 'Add a layer' });
+  await add.scrollIntoViewIfNeeded();
+  await expect(add).toBeInViewport();
+  const chooser = page.waitForEvent('filechooser');
+  await add.click();
+  await chooser;
+});
+
+for (const bad of ['center=foo&zoom=bar&pitch=x', 'center=-122', 'center=10,95', 'layers=nope,road-details']) {
+  test(`a link with a mistake in it still opens the map: ?${bad}`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await open(page, `${US}&${bad}`);
+    expect(errors).toEqual([]);
+    const c = await centre(page);
+    expect(c[0]).toBeCloseTo(-122.0436, 3);
+    expect(c[1]).toBeCloseTo(37.5934, 3);
+  });
+}
+
+test('the results come back on returning to the search box, but not after going to one', async ({ page }) => {
+  await open(page);
+  const items = page.locator('.aitt-search li');
+  await box(page).fill('fresno');
+  await expect(items.first()).toBeVisible();
+  await page.mouse.click(720, 600);
+  await expect(items).toHaveCount(0);
+  await box(page).click();
+  await expect(items.first()).toBeVisible();
+  await page.mouse.click(720, 600);
+  await page.keyboard.press('Escape');
+  await box(page).click();
+  await expect(items.first()).toBeVisible();
+  await box(page).press('ArrowDown');
+  await box(page).press('Enter');
+  await expect(box(page)).toHaveValue('Fresno, California');
+  await page.locator('.maplibregl-canvas').focus();
+  await box(page).click();
+  await page.waitForTimeout(500);
+  await expect(items).toHaveCount(0);
+  await box(page).press('ArrowDown'); // asking for the list opens it
+  await expect(items.first()).toBeVisible();
+});
+
+test('the map shows when the keyboard is on it', async ({ page }) => {
+  await open(page);
+  await box(page).focus();
+  for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement.matches('.maplibregl-canvas'))); i++) await page.keyboard.press('Tab');
+  const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return [document.activeElement.className, s.outlineStyle, parseFloat(s.outlineWidth), parseFloat(s.outlineOffset)]; });
+  expect(ring[0]).toContain('maplibregl-canvas');
+  expect(ring[1]).toBe('solid');
+  expect(ring[2]).toBeGreaterThanOrEqual(2);
+  expect(ring[3]).toBeLessThanOrEqual(-ring[2]); // drawn inside: outside it, the edge of the window cuts it off
+});

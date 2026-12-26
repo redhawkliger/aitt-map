@@ -7,7 +7,7 @@ import '../src/theme/search.css';
 import '../src/theme/import.css';
 import '../src/theme/themes.css';
 import { PLACES } from './places.js';
-import { dataUrl } from './urls.js';
+import { dataUrl, numbers } from './urls.js';
 import { createMap, warmPieces, viewFromHash, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox,
   THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, shieldStats, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
@@ -21,9 +21,10 @@ const skinArg = q.get('skin');
 const skin = skinArg && /[/.]/.test(skinArg) ? await loadSkin(skinArg) : useSkin(skinArg ?? 'day');
 window.__skin = skin.id;
 const variant = 'day';
-const center = q.get('center')?.split(',').map(Number);
-const zoom = q.has('zoom') ? Number(q.get('zoom')) : undefined;
-const pitch = q.has('pitch') ? Number(q.get('pitch')) : 0;
+const asked = numbers(q.get('center'), 2);
+const center = asked && Math.abs(asked[1]) <= 90 ? asked : undefined;
+const zoom = numbers(q.get('zoom'))?.[0];
+const pitch = numbers(q.get('pitch'))?.[0] ?? 0;
 
 document.getElementById('map').dataset.mapVariant = variant;
 const abs = (u) => new URL(u, location.href).href;
@@ -77,7 +78,9 @@ if (map) {
     // Road details keep their Day signs and colours on every theme (their icons are made for the old looks only).
     const details = trafficLayer(tokens, variant, trafficUrl);
     addDataLayer(map, { ...details, restyle: () => details.layers });
-    for (const id of q.get('layers')?.split(',') ?? []) setLayerVisible(map, id, true);
+    for (const id of q.get('layers')?.split(',') ?? []) {
+      if (listLayers(map).some((l) => l.id === id)) setLayerVisible(map, id, true); else console.warn(`No layer called "${id}"`);
+    }
     detailsAdded = true;
     map.triggerRepaint();
   };

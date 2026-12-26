@@ -10,6 +10,8 @@
   font: 600 11px var(--font-body, Overpass, system-ui, sans-serif);
   border-radius: 0 0 4px 4px; padding: 1px 6px;
 }
+/* The keyboard is on the map (arrow keys, + and -): shown inside the edge, where the window does not cut it off. */
+.maplibregl-canvas:focus-visible { outline: 3px solid #1F5FAD; outline-offset: -3px; }
 .maplibregl-ctrl-attrib { font: 400 11px var(--font-body, Overpass, system-ui, sans-serif); }
 
 :is([data-map-variant="night"], [data-map-variant="neon"], [data-map-variant="matrix"], [data-map-variant="ember"], [data-map-variant="cyber"]) .maplibregl-ctrl-group {

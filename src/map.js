@@ -141,6 +141,9 @@ export function standInStyle(basemapUrl) {
  */
 // Basemap pieces that must fail in a row before the map says it is offline.
 const OFFLINE_AFTER = 3;
+// Failed pieces are asked for again after this long, then after twice as long each time, up to the longest wait.
+const RETRY_MS = 4000;
+const RETRY_MAX_MS = 60_000;
 
 export const FEEL = { wheelZoomRate: 1 / 100, trackpadZoomRate: 1 / 70, fadeDuration: 120 };
 
@@ -179,18 +182,39 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   // Only the basemap counts: a missing icon sheet or extra layer leaves the map up. One failed piece (a phone
   // network hiccup) is not an outage: the message waits for several failures in a row, and goes away again as
   // soon as a basemap piece loads (the PC woke up, the network came back).
-  let failures = 0;
   let down = false;
+  const inARow = new Set(); // different pieces that failed since the last one that loaded
+  // The message covers the map, so nobody can move it to make it ask again: it asks again by itself.
+  const failed = new Map(); // pieces to ask for again
+  let noSource = false; // the basemap file or list itself could not be read
+  let timer = null; let wait = RETRY_MS;
+  const retryLater = () => {
+    timer ??= setTimeout(() => {
+      timer = null; wait = Math.min(wait * 2, RETRY_MAX_MS);
+      const source = map.getSource('basemap');
+      if (!source) return;
+      const pieces = [...failed.values()];
+      failed.clear();
+      if (noSource) { noSource = false; source.setUrl(source.url); } else if (pieces.length) map.refreshTiles('basemap', pieces);
+    }, wait);
+  };
+  map.on('remove', () => clearTimeout(timer));
   const goDown = () => { down = true; showMessage(container, 'Map data is offline'); };
   map.on('error', (e) => {
     const fromBasemap = e.sourceId ? e.sourceId === 'basemap' : (e.error?.message ?? '').includes(absolute);
     if (!fromBasemap) return;
-    if (!e.tile) goDown(); // the file itself (its header) can't be read
-    else if (++failures >= OFFLINE_AFTER) goDown();
+    if (!e.tile) { noSource = true; goDown(); } // the file itself (its header) can't be read
+    else {
+      const { z, x, y } = e.tile.tileID.canonical;
+      const key = `${z}/${x}/${y}`;
+      failed.set(key, { z, x, y });
+      if (inARow.add(key).size >= OFFLINE_AFTER) goDown();
+    }
+    retryLater();
   });
   map.on('sourcedata', (e) => {
     if (e.sourceId !== 'basemap' || !e.tile || e.tile.state !== 'loaded') return;
-    failures = 0;
+    inARow.clear(); wait = RETRY_MS;
     if (down) { down = false; hideMessage(container); }
   });
   if (onStyle) map.once('style.load', () => onStyle(map));

@@ -1,5 +1,5 @@
 /* Layer import: the "Add a layer" box in the panel, the drop hint over the map, and the projection question. */
-.aitt-import { display: grid; gap: 6px; border-top: 1px solid var(--p-line, #D3D8DD); padding-top: 10px; }
+.aitt-import { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--p-line, #D3D8DD); padding-top: 10px; }
 .aitt-import-btn {
   font: inherit; font-weight: 600; color: var(--p-fg, #13181D); background: transparent; cursor: pointer;
   border: 1px dashed var(--p-muted, #57636F); border-radius: 8px; padding: 7px 10px;

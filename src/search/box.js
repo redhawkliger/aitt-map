@@ -35,6 +35,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   input.placeholder = placeholder; input.setAttribute('aria-label', 'Search the map');
   let results = []; let active = -1; let timer; let running; let marker;
   let shownFor = null; // the typed words `results` belong to
+  let went = null; // what the box says after going to a result
   let going = false; // Enter was pressed and its search is still running
   const say = (text) => { status.textContent = text; };
   const show = () => {
@@ -80,7 +81,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   async function pick(i) {
     const r = results[i];
     if (!r) return null;
-    input.value = [r.name, r.detail].filter(Boolean).join(', ');
+    input.value = went = [r.name, r.detail].filter(Boolean).join(', ');
     clearTimeout(timer); running?.abort(); // a search still on its way must not open the list again
     close();
     marker?.remove();
@@ -98,6 +99,7 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
   input.addEventListener('keydown', async (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      if (!results.length && input.value.trim()) { clearTimeout(timer); await run(input.value); }
       if (results.length) { active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; show(); }
     } else if (e.key === 'Enter') {
       e.preventDefault(); clearTimeout(timer);
@@ -112,6 +114,8 @@ export function mountSearchBox(map, el, engine, { placeholder = 'Search a place,
       pick(Math.max(0, active));
     } else if (e.key === 'Escape') { e.stopPropagation(); close(); } // this Escape is for the box, not for a measurement
   });
+  // Back in the box after looking elsewhere: the answers to what is still typed there.
+  input.addEventListener('focus', () => { if (input.value.trim() && input.value !== went) run(input.value); });
   input.addEventListener('blur', () => {
     if (going) return;
     clearTimeout(timer); running?.abort();
