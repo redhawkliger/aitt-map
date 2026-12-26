@@ -119,6 +119,25 @@ First view: `createMap` reads the tile under the starting point while MapLibre i
 from a pieces list or a single file, and hands it to the map, so nothing is downloaded twice; the demo page asks for the lists while the code downloads
 (`public/preload-pieces.js`).
 
+### The opening view, and the next visit
+
+The demo page shows a picture of the opening view at once and draws the live map under it (`demo/open.js`, written into
+the page by `vite.config.js`). The same script asks for all map pieces of that view together, because where they are in
+the map files is known when the site is built. A link to another place, zoom or data opens without the picture.
+
+```sh
+npm run dev -- --port 5199                    # in one window
+npm run opening -- http://localhost:5199      # in another: positions and pictures → demo/opening.json, public/opening/
+npm run opening                               # positions only
+```
+
+Run it after a new basemap or road-details file, or a change to a style; `tests/unit/opening.test.js` and
+`tests/e2e/opening.spec.js` fail until you do.
+
+Map pieces from a hosted file marked `immutable` (ours are) are kept in the visitor's browser, 60 MB at most, oldest out
+first (`src/kept.js`). Every app that uses this package gets this. A new map has a new address, so an old piece is never
+shown for a new map. Pieces from other files are not kept.
+
 ## Your own layers (stage 5 of the US map)
 
 Two ways in, by size.

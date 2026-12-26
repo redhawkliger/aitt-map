@@ -1,7 +1,21 @@
 # Security headers for Cloudflare Pages (the local preview sends the same ones; see vite.config.js).
+# The build adds the fingerprint of the demo page's one inline script to script-src (vite.config.js).
 # Map data comes from our R2 bucket; the Satellite layer's statewide imagery from the USGS National Map.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://basemap.nationalmap.gov; connect-src 'self' https://tiles.aitransportationtools.com https://*.r2.dev https://basemap.nationalmap.gov; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self' https://aitransportationtools.com https://www.aitransportationtools.com
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+# Code files change their name when their content changes. Kept for an hour, then shown at once and checked behind the
+# scenes. Not "immutable": Cloudflare puts this on a "not found" reply too, and one met in the middle of a deploy
+# would then be remembered for a year.
+/assets/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
+# Pictures of the opening view: a missing one is harmless (the page goes on without it).
+/opening/*
+  Cache-Control: public, max-age=31536000, immutable
+# Label fonts and icons keep their names: shown from the browser for a day, and refreshed behind the scenes after that.
+/fonts/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/sprites/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000

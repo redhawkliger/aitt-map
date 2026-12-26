@@ -63,6 +63,11 @@ const map = await createMap({
   ...(center ? { center } : {}), ...(zoom !== undefined ? { zoom } : {}),
 });
 window.__map = map;
+// The picture of the opening view (demo/open.js) goes once the live map has drawn the same thing, or as soon as
+// someone moves the map (demo/open.js sees to that before the map is ready); at once when there is no map.
+if (!map) window.__opening?.done(true);
+map?.once('movestart', () => window.__opening?.done(true));
+map?.once('idle', () => window.__opening?.done());
 let addRoadDetails = () => {};
 let detailsAdded = !map;
 if (map) {

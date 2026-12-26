@@ -4,7 +4,14 @@ import * as maplibregl from 'maplibre-gl';
 // is; otherwise the built site shows controls but no map ("Worker failed to load").
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 maplibregl.setWorkerUrl(workerUrl);
-import { Protocol } from 'pmtiles';
+// MapLibre prepares map pieces in one background worker unless told otherwise. Three draw the first view about 0.1 s
+// sooner on a desktop; more than three gained nothing. A phone keeps one: each worker loads its own copy of the worker
+// file, which made the first view there 0.5 s later. (No navigator or matchMedia: the package is being read on a server.)
+const cores = globalThis.navigator?.hardwareConcurrency || 4;
+const touch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? true;
+maplibregl.setWorkerCount(touch ? 1 : Math.max(1, Math.min(3, Math.floor(cores / 2))));
+import { PMTiles, Protocol } from 'pmtiles';
+import { KeptSource } from './kept.js';
 import { BLANK_PNG } from './blank-tile.js';
 import { indexPieces, pieceFor, tileAt } from './pieces.js';
 import { layers, namedFlavor } from '@protomaps/basemaps';
@@ -85,6 +92,9 @@ let protocolAdded = false;
 function addProtocol() {
   if (protocolAdded) return;
   const protocol = new Protocol();
+  const FILE = /^pmtiles:\/\/(.+?)(?:\/\d+\/\d+\/\d+)?$/;
+  // Each map file is read through our own source (src/kept.js), which keeps hosted pieces for the next visit.
+  const open = (url, how) => { const file = FILE.exec(url)?.[1]; if (file && !protocol.tiles.has(file)) protocol.add(new PMTiles(new KeptSource(file, how))); };
   readTile = async (params, abort) => {
     // A basemap address ending in .json is a list of pieces (src/pieces.js), not one file: send each tile to the
     // piece that holds it. Everything after that (range requests, caching, the retry below) is the same.
@@ -102,14 +112,17 @@ function addProtocol() {
       params = { ...params, url: `pmtiles://${new URL(file, listUrl).href}/${z}/${x}/${y}` };
     }
     let r;
+    open(params.url);
     try {
       r = await protocol.tilev4(params, abort);
     } catch (err) {
       // pmtiles keeps a failed directory read in its cache, so one dropped request would break every piece in that
       // area for good. Start that file afresh and try once more.
       if (abort.signal.aborted) throw err;
-      const key = /^pmtiles:\/\/(.+?)(?:\/\d+\/\d+\/\d+)?$/.exec(params.url)?.[1];
+      const key = FILE.exec(params.url)?.[1];
       if (key) protocol.tiles.delete(key);
+      // Anything but a failed request may be a kept piece that went bad: read past what was kept.
+      open(params.url, { fresh: !err?.fromNetwork });
       r = await protocol.tilev4(params, abort);
     }
     if (r.data === null && listed && piecesLists.has(listed[1]) && (await piecesLists.get(listed[1])).list.kind === 'terrain') return { data: await seaLevelTile() };

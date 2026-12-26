@@ -35,6 +35,7 @@
     "app:check": "node scripts/check-app.mjs",
     "keys:check": "node scripts/check-no-paid-keys.mjs",
     "pack:local": "node scripts/pack-local.mjs",
+    "opening": "node scripts/make-opening.mjs",
     "upload": "node scripts/upload-r2.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
   },
@@ -54,6 +55,7 @@
     "@aws-sdk/lib-storage": "^3.1169.0",
     "@maplibre/maplibre-gl-style-spec": "^26.8.0",
     "@playwright/test": "^1.65.1",
+    "sharp": "^0.35.5",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
     "wrangler": "^4.163.0"
