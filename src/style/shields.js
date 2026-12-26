@@ -44,12 +44,41 @@ export function shieldKind(network, { stateShields = true } = {}) {
   return 'county'; // "US:NJ:Bergen": a county's own network
 }
 
-/** The same rule as shieldKind, as a map-style expression on the road's "network". */
-export function shieldKindExpression({ stateShields = true } = {}) {
-  const n = ['coalesce', ['get', 'network'], ''];
+/** Historic, future and business routes: a road's current route goes before these. */
+const SIDE_ROUTES = ['US:US:Historic', 'US:I:Future', 'US:I:Business'];
+const STATE_CODES = ('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' ');
+const str = (name) => ['to-string', ['get', name]]; // a missing value reads as ''
+
+/**
+ * The route a road's shield shows, as map-style expressions: its network and its number ('' for no shield).
+ * The tiles list every route a road carries (network_1, _2, _3) and repeat the first one as network / shield_text.
+ *  - A historic, future or business route can come first (CA 263 is also Historic US 99): the current route wins.
+ *  - Some roads have only the written number, ref "CA 187", and no route: that number is read when it is plainly a
+ *    state, US or Interstate route. Ramps are left out.
+ */
+export function shownRoute() {
+  const n = ['var', 'n'];
+  const side = ['any', ...SIDE_ROUTES.map((r) => ['==', ['slice', n, 0, r.length], r])];
+  const current = (i) => ['match', str(`network_${i}`), ['US:I', 'US:US', ...STATE_CODES.map((c) => `US:${c}`)], ['!=', str(`shield_text_${i}`), ''], false];
+  const listed = (field) => ['let', 'n', str('network'), ['case', ['!', side], str(field), current(2), str(`${field}_2`), current(3), str(`${field}_3`), str(field)]];
+  // ref "CA 187;NV 28": the first number, cut into its letters and its digits
+  const r = ['var', 'r'];
+  const written = (then) => ['let', 'r', ['let', 'all', ['concat', str('ref'), ';'], ['slice', ['var', 'all'], 0, ['index-of', ';', ['var', 'all']]]],
+    ['let', 'at', ['index-of', ' ', r], ['let', 'to', ['slice', r, 0, ['max', 0, ['var', 'at']]], 'num', ['slice', r, ['+', 1, ['var', 'at']]],
+      ['case', ['any', ['has', 'is_link'], ['<=', ['to-number', ['var', 'num'], 0], 0]], '', then]]]];
+  const known = (then) => ['match', ['var', 'to'], ['I', 'US', ...STATE_CODES], then, ''];
+  return {
+    network: ['case', ['has', 'shield_text'], listed('network'), written(known(['concat', 'US:', ['var', 'to']]))],
+    number: ['case', ['has', 'shield_text'], listed('shield_text'), written(known(['var', 'num']))],
+  };
+}
+
+/** The same rule as shieldKind, as a map-style expression on a network name (the road's "network" unless given). */
+export function shieldKindExpression({ stateShields = true, network = ['coalesce', ['get', 'network'], ''] } = {}) {
+  const n = ['var', 'net'];
   const part = (i, j) => (j === undefined ? ['slice', n, i] : ['slice', n, i, j]);
   const state = stateShields ? ['match', part(3, 5), 'CA', 'ca', BOX_STATES, 'box', 'circle'] : 'circle';
-  return ['case',
+  return ['let', 'net', network, ['case',
     ['==', n, 'US:I'], 'i',
     ['==', part(0, 5), 'US:I:'], ['case', ['>=', ['index-of', 'Business', n], 0], 'ibus', 'i'],
     ['any', ['==', n, 'US:US'], ['==', part(0, 6), 'US:US:']], 'us',
@@ -59,7 +88,7 @@ export function shieldKindExpression({ stateShields = true } = {}) {
     ['==', part(6, 8), 'CR'], 'county',
     ['match', part(6), STATE_SUFFIXES, true, false], state,
     ['any', ['==', part(6, 13), 'Parkway'], ['match', part(6), NAMED_ROADS, true, false]], 'other',
-    'county'];
+    'county']];
 }
 
 const f = (v) => Math.round(v * 100) / 100;
@@ -136,10 +165,13 @@ export function shieldImage(name) {
 
 /** The route-number layer, on the shared shields: the right shape for each kind of route, and a number that reads on it. */
 export function shieldLayer(layer, { stateShields = true, font = 'Overpass SemiBold' } = {}) {
-  const kind = shieldKindExpression({ stateShields });
-  const chars = ['length', ['get', 'shield_text']];
+  const { network, number } = shownRoute();
+  const kind = shieldKindExpression({ stateShields, network });
+  const chars = ['length', number];
   return { ...layer,
+    filter: ['all', ['match', ['get', 'kind'], ['highway', 'major_road'], true, false], ['let', 'chars', chars, ['all', ['>', ['var', 'chars'], 0], ['<=', ['var', 'chars'], 5]]]],
     layout: { ...layer.layout,
+      'text-field': number,
       'icon-image': ['concat', 'aitt-shield/', kind, '/', ['case', ['<=', chars, 2], 'a', ['==', chars, 3], 'b', 'c']],
       'icon-size': 0.8, 'text-font': [font], 'text-size': 9.5, 'text-letter-spacing': 0.02,
       'text-offset': ['match', kind, ['i', 'ibus'], ['literal', [0, 0.36]], 'county', ['literal', [0, -0.05]], ['literal', [0, 0.04]]] },

@@ -3,9 +3,8 @@
  * Nothing is uploaded; the file is read where it is and turned into GeoJSON in longitude/latitude.
  * Files over BROWSER_LIMIT are refused with a pointer to the workstation converter (npm run layer).
  */
-import shp from 'shpjs';
-import proj4 from 'proj4';
-import { unzipSync } from 'fflate';
+// The shapefile, projection and unzip code (about 100 KB) is loaded when a file is opened, not with the map: on a phone
+// it would hold up the first view for something most visits never use.
 
 /** About 20 MB of shapes and table: past this the browser gets slow, and the converter makes map tiles instead. */
 export const BROWSER_LIMIT = 20 * 1024 * 1024;
@@ -74,7 +73,8 @@ export function describe(data) {
   return { kind: kinds.size === 1 ? [...kinds][0] : 'mixed', count: data.features.length, bounds: box, fields: [...fields] };
 }
 
-function reproject(data, from) {
+async function reproject(data, from) {
+  const { default: proj4 } = await import('proj4');
   const tr = proj4(from, 'WGS84');
   for (const f of data.features) eachPoint(f.geometry, (c) => { const [x, y] = tr.forward([c[0], c[1]]); c[0] = x; c[1] = y; });
   return data;
@@ -100,6 +100,7 @@ export async function readLayerFiles(files, { projection, limit = BROWSER_LIMIT 
     // (A browser File has a bytes() method of its own, so test for the array, not for the name.)
     const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer());
     if (ext(f.name) === 'zip') {
+      const { unzipSync } = await import('fflate');
       // Only the parts we read are unpacked, and never more than the limit allows (a zip can hide a huge file).
       const inside = unzipSync(bytes, { filter: (e) => {
         if (e.name.includes('__MACOSX') || !['shp', 'dbf', 'prj', 'cpg', 'geojson', 'json'].includes(ext(e.name))) return false;
@@ -124,6 +125,7 @@ export async function readLayerFiles(files, { projection, limit = BROWSER_LIMIT 
       else if (projection != null) { from = await projectionText(projection); label = String(projection); }
       else if (lonLat(box)) { from = undefined; label = 'longitude and latitude (no .prj file)'; }
       else throw new NeedsProjectionError(base, box);
+      const { default: shp } = await import('shpjs');
       const data = await shp({ shp: shpBytes, ...(dbf ? { dbf } : {}), ...(cpg ? { cpg: text(cpg) } : {}), ...(from ? { prj: from } : {}) });
       layers.push(finish(base, data, label));
     } else if (['geojson', 'json'].includes(ext(name))) {
@@ -139,7 +141,7 @@ export async function readLayerFiles(files, { projection, limit = BROWSER_LIMIT 
       let label = 'longitude and latitude';
       if (!lonLat(box)) {
         if (projection == null) throw new NeedsProjectionError(base, box);
-        reproject(data, await projectionText(projection)); label = String(projection);
+        await reproject(data, await projectionText(projection)); label = String(projection);
       }
       layers.push(finish(base, data, label));
     }

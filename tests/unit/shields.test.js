@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createExpression, featureFilter } from '@maplibre/maplibre-gl-style-spec';
 import { SHIELD_KINDS, BOX_STATES, SHIELD_COLORS, shieldKind, shieldKindExpression, shieldParts, shieldSvg, shieldImage, shieldLayer } from '../../src/style/shields.js';
 import { THEMES, themeStyle } from '../../src/style/theme.js';
 import { skinStyle } from '../../src/style/skin.js';
@@ -10,29 +11,17 @@ const NETWORKS = { 'US:I': 'i', 'US:I:Alternate': 'i', 'US:I:Business:Loop': 'ib
   'US:CA': 'ca', 'US:CA:Business': 'ca', 'US:NY': 'circle', 'US:NJ': 'circle', 'US:NY:Truck': 'circle', 'US:TX': 'box', 'US:IL': 'box', 'US:IN': 'box', 'US:IA': 'circle', 'US:ID': 'circle',
   'US:TX:Loop': 'box', 'US:CA:CR': 'county', 'US:NJ:CR': 'county', 'US:NJ:CR:Spur': 'county', 'US:NJ:Bergen': 'county', 'US:NY:Suffolk': 'county', 'US:NJ:Essex:Spur': 'county',
   'US:NY:Parkway:LI': 'other', 'US:NY:Parkway:NYC': 'other', 'US:NJ:GSP': 'other', 'US:TX:NTTA': 'other', 'US:TX:FM': 'box', 'NL:S-road': 'other', 'e-road': 'other', '': 'other' };
-// A small reader for the few map-style operators the shield rules use; the browser test checks the real map agrees.
+// The map's own expression engine, so a rule that passes here is one the map can read.
 function evaluate(e, props) {
-  if (!Array.isArray(e)) return e;
-  const [op, ...a] = e;
-  const v = (x) => evaluate(x, props);
-  const hit = (key, label) => (Array.isArray(label) ? label.includes(key) : label === key);
-  switch (op) {
-    case 'literal': return a[0];
-    case 'get': return props[a[0]] ?? null;
-    case 'coalesce': return a.map(v).find((x) => x !== null && x !== undefined) ?? null;
-    case 'length': return v(a[0]).length;
-    case 'slice': return v(a[0]).slice(v(a[1]), a.length > 2 ? v(a[2]) : undefined);
-    case 'index-of': return v(a[1]).indexOf(v(a[0]));
-    case 'concat': return a.map(v).join('');
-    case '==': return v(a[0]) === v(a[1]);
-    case '!=': return v(a[0]) !== v(a[1]);
-    case '>=': return v(a[0]) >= v(a[1]);
-    case '<=': return v(a[0]) <= v(a[1]);
-    case 'any': return a.some(v);
-    case 'case': { for (let i = 0; i + 1 < a.length; i += 2) if (v(a[i])) return v(a[i + 1]); return v(a.at(-1)); }
-    case 'match': { const key = v(a[0]); for (let i = 1; i + 1 < a.length; i += 2) if (hit(key, a[i])) return v(a[i + 1]); return v(a.at(-1)); }
-    default: throw new Error(`operator ${op} is not in the test reader`);
-  }
+  const made = createExpression(e, 'layers[0].layout.text-field');
+  if (made.result === 'error') throw new Error(made.value.map((x) => x.message).join('; '));
+  return made.value.evaluate({ zoom: 12 }, { type: 2, properties: props });
+}
+/** What the shield layer draws for a road: "<kind> <number>", or null when it gets no shield. */
+function drawn(props) {
+  const layer = themeStyle('day', OPTS).layers.find((l) => l.id === 'roads_shields');
+  if (!featureFilter(layer.filter, 'layers[0].filter').filter({ zoom: 12 }, { type: 2, properties: props })) return null;
+  return `${evaluate(layer.layout['icon-image'], props).toString().split('/')[1]} ${evaluate(layer.layout['text-field'], props)}`;
 }
 
 describe('route shields (docs/themes-prd.md, revision 2)', () => {
@@ -111,5 +100,32 @@ describe('route shields (docs/themes-prd.md, revision 2)', () => {
     expect(evaluate(layer.layout['text-offset'], { network: 'US:I', shield_text: '5' })[1]).toBeGreaterThan(0.3);
     const off = shieldLayer({ layout: {}, paint: {} }, { stateShields: false });
     expect(evaluate(off.layout['icon-image'], { network: 'US:CA', shield_text: '17' }).toString()).toBe('aitt-shield/circle/a');
+  });
+  // Properties as they are in the California tiles (build 20261114).
+  const major = { kind: 'major_road' };
+  it('a road that is also a historic, future or business route shows its current route number', () => {
+    const hist = { ...major, network: 'US:US:Historic', shield_text: '99', network_1: 'US:US:Historic', shield_text_1: '99' };
+    expect(drawn({ ...hist, ref: 'CA 263;US 99 Hist', network_2: 'US:CA', shield_text_2: '263' })).toBe('ca 263');
+    expect(drawn({ ...hist, ref: 'CA 273;US 99 Hist', network_2: 'US:CA', shield_text_2: '273' })).toBe('ca 273');
+    expect(drawn({ ...major, ref: 'I 5 BUS;CA 265;US 99 Hist', network: 'US:I:Business:Loop', shield_text: '5', network_1: 'US:I:Business:Loop', shield_text_1: '5',
+      network_2: 'US:US:Historic', shield_text_2: '99', network_3: 'US:CA', shield_text_3: '265' })).toBe('ca 265');
+    expect(drawn({ kind: 'highway', ref: 'CA 15', network: 'US:I:Future', shield_text: '15', network_1: 'US:I:Future', shield_text_1: '15', network_2: 'US:CA', shield_text_2: '15' })).toBe('ca 15');
+    // on its own, such a route keeps the shield it had
+    expect(drawn(hist)).toBe('us 99');
+    expect(drawn({ ...major, network: 'US:I:Business:Loop', shield_text: '80', network_1: 'US:I:Business:Loop', shield_text_1: '80' })).toBe('ibus 80');
+    // two current routes: the first one still wins
+    expect(drawn({ kind: 'highway', network: 'US:I', shield_text: '15', network_1: 'US:I', shield_text_1: '15', network_2: 'US:CA', shield_text_2: '18' })).toBe('i 15');
+  });
+  it('a road with only its number written on it ("CA 187") gets the shield too', () => {
+    for (const n of ['109', '114', '187', '222', '283']) expect(drawn({ ...major, ref: `CA ${n}` })).toBe(`ca ${n}`);
+    expect(drawn({ kind: 'highway', ref: 'I 5' })).toBe('i 5');
+    expect(drawn({ ...major, ref: 'US 50' })).toBe('us 50');
+    expect(drawn({ ...major, ref: 'NV 28;CA 28' })).toBe('circle 28');
+    // not a plain state, US or Interstate number: no shield, as before
+    for (const ref of ['CR 112', 'NF 5', '49', 'US 40 Hist', 'CA 1 Business', 'CA 210U', 'I 405 HOV', 'State Route 21', 'M107', 'MEX 2', 'CR-747', 'CA ']) expect(drawn({ ...major, ref }), ref).toBeNull();
+    expect(drawn({ kind: 'highway', ref: 'I 5', is_link: true })).toBeNull(); // a ramp
+    expect(drawn(major)).toBeNull();
+    expect(drawn({ kind: 'minor_road', ref: 'CA 187' })).toBeNull();
+    expect(drawn({ ...major, network: 'US:CA', shield_text: '123456' })).toBeNull();
   });
 });

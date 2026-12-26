@@ -8,7 +8,7 @@ import '../src/theme/import.css';
 import '../src/theme/themes.css';
 import { PLACES } from './places.js';
 import { dataUrl } from './urls.js';
-import { createMap, warmPieces, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
+import { createMap, warmPieces, viewFromHash, DEFAULT_CENTER, DEFAULT_ZOOM, buildStyle, readTokens, loadSkin, useSkin, ATTRIBUTION, addDataLayer, mountLayerPanel, setLayerVisible,
   mountMeasureBar, trafficLayer, installTrafficIcons, mountImport, convertedLayer, IMPORT_COLORS, createSearch, mountSearchBox,
   THEMES, themeStyle, useTheme, themeTokens, mountThemePicker, contourTiles, setBasemapStyle, shieldStats, pointsLayer, setLayerData, removeDataLayer, listLayers, maplibregl } from '../src/index.js';
 
@@ -46,7 +46,8 @@ async function themeStyleFor(t) {
 }
 const firstThemeStyle = theme.id === 'day' ? null : await themeStyleFor(theme);
 const styleFor = () => firstThemeStyle ?? buildStyle(readTokens(), skin, styleOpts(TERRAIN));
-if (TERRAIN) warmPieces(abs(TERRAIN), center ?? DEFAULT_CENTER, zoom ?? DEFAULT_ZOOM);
+const linked = viewFromHash(location.hash);
+if (TERRAIN) await warmPieces(abs(TERRAIN), linked?.center ?? center ?? DEFAULT_CENTER, linked?.zoom ?? zoom ?? DEFAULT_ZOOM);
 // ?layer=<address of a converted layer's .json file>[,<another>]: big layers made by npm run layer. Their small
 // files are asked for now, and the layers go on the map as soon as it can take them, alongside the base map.
 const converted = Promise.all((q.get('layer')?.split(',') ?? []).filter(Boolean).map((address, i) =>

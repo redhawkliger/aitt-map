@@ -115,8 +115,8 @@ Licence: the tiles are from [Mapterhorn](https://mapterhorn.com/attribution). In
 (public domain), with the Copernicus DEM as fill (free and open, credit required). The map credits show
 "© Mapterhorn (USGS 3DEP, Copernicus DEM)" with a link to Mapterhorn's attribution page whenever terrain is on.
 
-First view: `createMap` now reads the pieces list and the index of the piece under the starting point while
-MapLibre is still starting (`warmPieces`), and the demo page asks for the lists while the code downloads
+First view: `createMap` reads the tile under the starting point while MapLibre is still starting (`warmPieces`),
+from a pieces list or a single file, and hands it to the map, so nothing is downloaded twice; the demo page asks for the lists while the code downloads
 (`public/preload-pieces.js`).
 
 ## Your own layers (stage 5 of the US map)

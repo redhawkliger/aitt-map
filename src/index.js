@@ -2,7 +2,7 @@
 export * as maplibregl from 'maplibre-gl';
 /** The package version. An app moves to a new map by changing one line: its "@aitt/map" dependency. */
 export const VERSION = '1.1.0';
-export { createMap, setGround3D, warmPieces, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
+export { createMap, setGround3D, warmPieces, viewFromHash, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
 export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
 export { buildStyle, VARIANTS, FONTS, MAP_SLOTS, TERRAIN_ATTRIBUTION } from './style/build.js';
 export { readTokens } from './style/tokens.js';

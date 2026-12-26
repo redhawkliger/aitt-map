@@ -40,21 +40,39 @@ function seaLevelTile() {
 }
 
 let readTile = null;
+const LIST_WAIT = 300; // ms: the longest the map waits for a pieces list before it is built anyway
+const warmed = new Map(); // tile address -> Promise of a tile read ahead of the map, handed over once
 /**
- * Get a pieces list ready for a view before the map asks: read the list, then the index of the piece under
- * `center`. MapLibre only asks for its first tile once its worker is up; doing this meanwhile saves the first view
- * two or three round trips on a phone. Best effort: a failure here is silent, the map's own request will report it.
- * @param {string} listUrl  address of a pieces list (….json)
+ * Read the tile under `center` before the map asks. MapLibre only asks for its first tile once its worker is up;
+ * doing this meanwhile saves the first view two or three round trips on a phone. The map gets this same tile when it
+ * asks, so nothing is downloaded twice. Best effort: a failure here is silent, the map's own request will report it.
+ * @param {string} url  address of a pieces list (….json) or of one basemap file (….pmtiles)
+ * @returns {Promise<void>}  settles once the first read is on its way (never fails, and never takes over LIST_WAIT).
+ *          Wait for it before building the map: that keeps the page busy for a few hundred ms on a phone, and a read
+ *          that has not gone out by then waits until it is done.
  */
-export function warmPieces(listUrl, center, zoom) {
-  if (!/\.json$/.test(listUrl) || !center) return;
+export function warmPieces(url, center, zoom) {
+  if (!/\.(json|pmtiles)$/.test(url) || !center) return Promise.resolve();
   addProtocol();
-  const url = new URL(listUrl, location.href).href;
-  loadPieces(url).then(({ list }) => {
-    const z = Math.max(0, Math.min(Math.floor(zoom ?? 0), list.maxzoom));
+  const file = `pmtiles://${new URL(url, location.href).href}`;
+  readTile({ url: file, type: 'json' }, new AbortController()).then(({ data }) => {
+    const z = Math.max(0, Math.min(Math.floor(zoom ?? 0), data.maxzoom));
     const [x, y] = tileAt(center[0], center[1], z);
-    return readTile({ url: `pmtiles://${url}/${z}/${x}/${y}`, type: 'arrayBuffer' }, new AbortController());
+    const tile = `${file}/${z}/${x}/${y}`;
+    const read = readTile({ url: tile, type: 'arrayBuffer' }, new AbortController());
+    warmed.set(tile, read);
+    read.catch(() => warmed.delete(tile));
   }).catch(() => {});
+  if (!/\.json$/.test(url)) return Promise.resolve(); // one file: its first read went out just now
+  // A pieces list: the read goes out right after the list is in (the timer lets it).
+  const sent = loadPieces(new URL(url, location.href).href).catch(() => {}).then(() => new Promise((done) => { setTimeout(done); }));
+  return Promise.race([sent, new Promise((done) => { setTimeout(done, LIST_WAIT); })]);
+}
+
+/** The view a link opens at ("#zoom/lat/lon"), or null when the address has none. */
+export function viewFromHash(hash) {
+  const [zoom, lat, lon] = (hash ?? '').replace(/^#/, '').split('&')[0].split('/').map((v) => (v === '' ? NaN : Number(v)));
+  return [zoom, lat, lon].every(Number.isFinite) && Math.abs(lat) <= 90 ? { center: [lon, lat], zoom } : null;
 }
 
 /** Read one tile through the map's own reader (pieces lists, retries): for code that cuts its own tiles from ours. */
@@ -90,14 +108,19 @@ function addProtocol() {
       // pmtiles keeps a failed directory read in its cache, so one dropped request would break every piece in that
       // area for good. Start that file afresh and try once more.
       if (abort.signal.aborted) throw err;
-      const key = /^pmtiles:\/\/(.+)\/\d+\/\d+\/\d+$/.exec(params.url)?.[1];
+      const key = /^pmtiles:\/\/(.+?)(?:\/\d+\/\d+\/\d+)?$/.exec(params.url)?.[1];
       if (key) protocol.tiles.delete(key);
       r = await protocol.tilev4(params, abort);
     }
     if (r.data === null && listed && piecesLists.has(listed[1]) && (await piecesLists.get(listed[1])).list.kind === 'terrain') return { data: await seaLevelTile() };
     return r.data === null && params.type !== 'json' ? { data: BLANK_PNG } : r;
   };
-  maplibregl.addProtocol('pmtiles', (params, abort) => readTile(params, abort));
+  maplibregl.addProtocol('pmtiles', (params, abort) => {
+    const ahead = warmed.get(params.url);
+    if (!ahead) return readTile(params, abort);
+    warmed.delete(params.url); // handed over once: the map keeps its own copy from here
+    return ahead.catch(() => readTile(params, abort));
+  });
   protocolAdded = true;
 }
 
@@ -139,7 +162,8 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   }
   addProtocol();
   const absolute = new URL(basemapUrl, location.href).href;
-  warmPieces(absolute, center, zoom);
+  const start = (hash && viewFromHash(location.hash)) || { center, zoom }; // a shared link opens at its own place
+  await warmPieces(absolute, start.center, start.zoom);
   const s = typeof style === 'function' ? style(absolute) : style ?? standInStyle(absolute);
   const f = { ...FEEL, ...feel };
   const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,
