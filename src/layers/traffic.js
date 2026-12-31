@@ -10,7 +10,8 @@ import { FONTS, VARIANTS } from '../style/build.js';
  * Icons are drawn on a canvas from the map tokens (no sprite sheet), so each style variant gets its own colours.
  * A signal, a bus stop and a mini roundabout are drawn twice: tc-<kind>-s-<variant> for the size shown below zoom 17
  * and tc-<kind>-<variant> for zoom 17 and closer, both at twice the screen's pixels. A picture made for one size and
- * shrunk to another loses its edges. A sign with words on it (stop, yield, rail crossing) has the one picture, and is
+ * shrunk to another loses its edges. (The stop sign and the quiet bus stop are made at the screen's own pixels: their
+ * strokes are a pixel wide.) A sign with words on it (stop, yield, rail crossing) has the one picture, and is
  * shown only where its words can be read: a stop sign too small for STOP is a red dot, and a tilted view was full of
  * them. installTrafficIcons adds them all, again after each style swap.
  */
@@ -43,27 +44,38 @@ export const TRAFFIC_ICONS = {
       });
     },
   },
-  // The stop sign (MUTCD R1-1): a red octagon, a white border just inside its edge, the word STOP. Always all three:
-  // it is as small as the word allows (18 px, letters 6 px tall), so the signs of one intersection stand apart and
-  // their red does not outdraw the road. Never a white bar or a smear of letters: a red shape with a white bar is
-  // DO NOT ENTER (R5-1).
+  // The stop sign (MUTCD R1-1): a red octagon, a white border just inside its edge, the word STOP. Always all three.
+  // The word is not type: at this size a font's letters are 4 px tall and come out as STOP, SIOP or STCP, depending on
+  // where the sign falls between two pixels. The four letters are drawn here as strokes (STOP_LETTERS), 7 px tall, on
+  // a picture made at the screen's own pixels (`exact`), so each stroke is a pixel and a quarter wide wherever the sign
+  // lands. The sign is as small as that allows (24 px): the signs of one intersection stand apart and their red does
+  // not outdraw the road. No shadow, no glow. Never a white bar: a red shape with a white bar is DO NOT ENTER (R5-1).
   stop: {
     slots: ['tc-stop', 'tc-white'],
     close: true,
-    px: { large: 18 },
+    exact: true,
+    px: { large: 24 },
+    word: 'STOP',
     draw(g, s, c) {
       const cx = s / 2;
-      const octagon = (r, col) => {
+      // Flat sides on the picture's own edges: the octagon is as wide as the picture.
+      const octagon = (flat, col) => {
+        const r = flat / 2 / Math.cos(Math.PI / 8);
         g.beginPath();
         for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * Math.PI) / 4; g.lineTo(cx + r * Math.cos(a), cx + r * Math.sin(a)); }
         g.closePath(); g.fillStyle = col; g.fill();
       };
-      octagon(s * 0.49, c['tc-stop']);
-      octagon(s * 0.45, c['tc-white']); // the border
-      octagon(s * 0.4, c['tc-stop']);
-      g.fillStyle = c['tc-white']; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${Math.round(s * 0.34)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
-      g.fillText('STOP', cx, cx + s * 0.02, s * 0.66);
+      const u = s / 24; // one screen pixel at the sign's own size
+      octagon(s, c['tc-stop']);
+      octagon(s - 1.4 * u, c['tc-white']); // the border
+      octagon(s - 3.6 * u, c['tc-stop']);
+      // Letters 7 px tall and under 4 px wide, a pixel apart and clear of the border, so the P's bowl is not lost in it.
+      const w = 3.7 * u, h = 7 * u, gap = 0.9 * u, t = 1.25 * u;
+      const x0 = cx - (4 * w + 3 * gap) / 2, y0 = Math.round(cx - h / 2);
+      g.strokeStyle = c['tc-white']; g.lineWidth = t; g.lineCap = 'butt'; g.lineJoin = 'round';
+      [...this.word].forEach((ch, i) => {
+        g.save(); g.translate(x0 + i * (w + gap), y0); g.beginPath(); STOP_LETTERS[ch](g, w, h, t / 2, u); g.stroke(); g.restore();
+      });
     },
   },
   give_way: {
@@ -113,14 +125,46 @@ export const TRAFFIC_ICONS = {
       g.fillRect(s * 0.3, s * 0.68, s * 0.1, s * 0.08); g.fillRect(s * 0.6, s * 0.68, s * 0.1, s * 0.08);
     },
   },
+  // The quiet bus stop (a theme asks for it with look.details.bus.quiet): a small grey outline of a bus, no coloured
+  // square. On a pale map a blue square is the first thing seen, before the road being studied.
+  bus_quiet: {
+    slots: ['tc-label', 'tc-white'],
+    exact: true,
+    px: { small: 14, large: 14 },
+    draw(g, s, c) {
+      const u = s / 14, line = Math.max(1, Math.round(u)), half = line / 2, at = (v) => Math.round(v * u);
+      g.lineWidth = line; g.strokeStyle = c['tc-label']; g.fillStyle = c['tc-white']; g.globalAlpha = 0.85;
+      round(g, at(2) + half, at(1) + half, at(10) - line, at(10) - line, 2 * u); g.fill(); g.stroke(); // the body
+      g.beginPath(); g.moveTo(at(2) + half, at(7) + half); g.lineTo(at(12) - half, at(7) + half); g.stroke(); // under the windscreen
+      g.fillStyle = c['tc-label'];
+      g.fillRect(at(4), at(11), at(2), at(2) - line); g.fillRect(at(8), at(11), at(2), at(2) - line); // the wheels
+      g.fillRect(at(4), at(8) + line, line, line); g.fillRect(at(10) - line, at(8) + line, line, line); // the lamps
+    },
+  },
 };
 // Crosswalks are in the data (kind "crossing") but not drawn: their icon, a grey square with white bars, crowded
 // every intersection (owner, 2026-12-06).
 const CONTROL_KINDS = ['traffic_signals', 'stop', 'give_way', 'mini_roundabout'];
 const SIGN_KINDS = CONTROL_KINDS.filter((k) => TRAFFIC_ICONS[k].close);
 
-function round(g, x, y, w, h, r) {
-  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+// The four letters of STOP as strokes in a box w wide and h tall: i is half the stroke (the strokes stay inside the
+// box), r the corner radius. Plain shapes, drawn here: no font, nothing copied.
+const STOP_LETTERS = {
+  S(g, w, h, i, r) {
+    g.moveTo(w - i, i + r * 0.6); g.arcTo(w - i, i, w - i - r, i, r); g.arcTo(i, i, i, i + r, r); g.arcTo(i, h / 2, i + r, h / 2, r);
+    g.arcTo(w - i, h / 2, w - i, h / 2 + r, r); g.arcTo(w - i, h - i, w - i - r, h - i, r); g.arcTo(i, h - i, i, h - i - r, r); g.lineTo(i, h - i - r * 0.6);
+  },
+  T(g, w, h, i) { g.moveTo(0, i); g.lineTo(w, i); g.moveTo(w / 2, i); g.lineTo(w / 2, h); },
+  O(g, w, h, i, r) { round(g, i, i, w - 2 * i, h - 2 * i, r, false); },
+  P(g, w, h, i, r) {
+    g.moveTo(i, h); g.lineTo(i, i); g.lineTo(w - i - r, i); g.arcTo(w - i, i, w - i, i + r, r);
+    g.arcTo(w - i, h * 0.56, w - i - r, h * 0.56, r); g.lineTo(i, h * 0.56);
+  },
+};
+
+function round(g, x, y, w, h, r, begin = true) {
+  if (begin) g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
@@ -131,12 +175,15 @@ function round(g, x, y, w, h, r) {
  */
 export function installTrafficIcons(map, tokens) {
   // Twice the screen's own pixels: shown at half size every edge is the average of four, so it is smooth, not stepped.
-  const ratio = 2 * Math.min(2, Math.max(1, Math.ceil(globalThis.devicePixelRatio ?? 1)));
+  // A picture marked `exact` (thin strokes, small letters) is made at the screen's own pixels instead: MapLibre draws
+  // it pixel for pixel, and a 1 px stroke is not halved into a grey smear.
+  const screen = Math.min(3, Math.max(1, Math.ceil(globalThis.devicePixelRatio ?? 1)));
   const addAll = () => {
     for (const variant of VARIANTS) for (const [kind, icon] of Object.entries(TRAFFIC_ICONS)) for (const size of icon.close ? ['large'] : ['small', 'large']) {
       const id = `tc-${kind}${size === 'small' ? '-s' : ''}-${variant}`;
       if (map.hasImage(id)) continue;
       const c = Object.fromEntries(icon.slots.map((s) => [s, tokens[`--map-${variant}-${s}`]]));
+      const ratio = icon.exact ? screen : 2 * Math.min(2, screen);
       const px = Math.round((icon.px?.[size] ?? ICON_PX[size]) * ratio);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = px;
@@ -154,18 +201,19 @@ export function installTrafficIcons(map, tokens) {
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {string} variant  one of VARIANTS
  * @param {string} url  full pmtiles:// URL of traffic.pmtiles
- * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number},
+ * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number}, bus?: {quiet?: boolean, from?: number},
  *         intersections?: {from: number, road: {major: string, minor: string}, marks: {major: string, minor: string}, curb?: string}}} [look]
  *        a theme's own way with the details (its look.details); without it they are drawn as on Day.
  *        bike: bike paths and lanes as a line this wide in this colour. lanes: lane counts from this zoom and, with
  *        inside, in the middle of the road and under the map's names (which then win the space).
+ *        bus: bus stops as the small grey outline (quiet) and only from this zoom.
  *        intersections: at every intersection with a signal, from this zoom: round corners (the road surface inside
  *        the kerb, in the theme's own road colours), one crosswalk across each leg and a stop line before it, in the
  *        `marks` colour for the road they lie on. They are cut to the road widths of the Streets theme
  *        (scripts/controls.mjs, intersections), so only a theme that draws its roads that wide may ask for them.
  */
 export function trafficLayer(tokens, variant, url, look = {}) {
-  const { bike, lanes: lanesLook, intersections: ix } = look ?? {};
+  const { bike, lanes: lanesLook, intersections: ix, bus } = look ?? {};
   const t = (slot) => tokens[`--map-${variant}-${slot}`];
   // The small picture below LEGS_FROM, the large one from it; each is shown at its own size or a little larger.
   // (A sign is not on the map below LEGS_FROM, so the small picture it does not have is never asked for.)
@@ -228,8 +276,10 @@ export function trafficLayer(tokens, variant, url, look = {}) {
       { id: 'traffic-rail', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: LEGS_FROM,
         filter: ['==', ['get', 'kind'], 'level_crossing'],
         layout: { 'icon-image': `tc-level_crossing-${variant}`, 'icon-size': iconSize, 'icon-padding': 2 } },
+      // The zoom a theme asks for is a filter, not a minzoom: a style swap does not take a layer's minzoom away again.
       { id: 'traffic-bus', type: 'symbol', source: SRC, 'source-layer': 'transit', minzoom: ICONS_FROM,
-        layout: { 'icon-image': icon('bus'), 'icon-size': iconSize } },
+        ...(bus?.from > ICONS_FROM ? { filter: ['>=', ['zoom'], bus.from] } : {}),
+        layout: bus?.quiet ? { 'icon-image': `tc-bus_quiet-${variant}` } : { 'icon-image': icon('bus'), 'icon-size': iconSize } },
       { id: 'traffic-control', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: ICONS_FROM,
         // A stop or yield sign: on its leg, from LEGS_FROM. The one sign the data keeps for the middle of an all-way
         // stop (`mid`) is never drawn: it stood for the leg signs below LEGS_FROM, as an octagon without its word.
