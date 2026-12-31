@@ -8,20 +8,25 @@ import { FONTS, VARIANTS } from '../style/build.js';
  * sign only on the leg that has to stop (scripts/controls.mjs works that out when the file is built).
  *
  * Icons are drawn on a canvas from the map tokens (no sprite sheet), so each style variant gets its own colours.
- * Each is drawn twice: tc-<kind>-s-<variant> for the size shown below zoom 17 and tc-<kind>-<variant> for zoom 17
- * and closer, both at twice the screen's pixels. A picture made for one size and shrunk to another loses its edges:
- * that is what turned the small stop sign into a red dot. installTrafficIcons adds them all, again after each style swap.
+ * A signal, a bus stop and a mini roundabout are drawn twice: tc-<kind>-s-<variant> for the size shown below zoom 17
+ * and tc-<kind>-<variant> for zoom 17 and closer, both at twice the screen's pixels. A picture made for one size and
+ * shrunk to another loses its edges. A sign with words on it (stop, yield, rail crossing) has the one picture, and is
+ * shown only where its words can be read: a stop sign too small for STOP is a red dot, and a tilted view was full of
+ * them. installTrafficIcons adds them all, again after each style swap.
  */
 
-/** Icons show from this zoom. Further out they are red and green dots over the whole map, and no help. */
+/** Signals and bus stops show from this zoom. Further out they are dots over the whole map, and no help. */
 export const ICONS_FROM = 16;
-/** From this zoom the signs of an all-way stop are far enough apart to be drawn one per leg, and icons may touch. */
+/**
+ * Signs (stop, yield, rail crossing) show from this zoom, complete, one per leg, and may touch. Below it nothing
+ * stands for them: not a small octagon without its word, and not one sign at the middle of an all-way stop.
+ */
 export const LEGS_FROM = 17;
 /** An icon's width on screen, in px, below LEGS_FROM and from it (before 'icon-size' grows it with zoom). */
 export const ICON_PX = { small: 16, large: 20 };
 
-// Each icon: the token slots it uses and how to draw it on an s x s canvas (s is in picture pixels). `small` is true
-// for the picture shown below LEGS_FROM, where there is no room for lettering.
+// Each icon: the token slots it uses and how to draw it on an s x s canvas (s is in picture pixels). `close: true`
+// marks a sign shown only from LEGS_FROM; `px` is its own width on screen where ICON_PX does not suit it.
 export const TRAFFIC_ICONS = {
   traffic_signals: {
     slots: ['tc-signal', 'tc-lamp-red', 'tc-lamp-amber', 'tc-lamp-green', 'tc-white'],
@@ -34,12 +39,15 @@ export const TRAFFIC_ICONS = {
       });
     },
   },
-  // The stop sign (MUTCD R1-1): a red octagon, a white border just inside its edge, the word STOP. Too small for the
-  // word it is the octagon and its border alone, which no other sign has. Never a white bar or a smear of letters: a
-  // red shape with a white bar is DO NOT ENTER (R5-1).
+  // The stop sign (MUTCD R1-1): a red octagon, a white border just inside its edge, the word STOP. Always all three:
+  // it is as small as the word allows (18 px, letters 6 px tall), so the signs of one intersection stand apart and
+  // their red does not outdraw the road. Never a white bar or a smear of letters: a red shape with a white bar is
+  // DO NOT ENTER (R5-1).
   stop: {
     slots: ['tc-stop', 'tc-white'],
-    draw(g, s, c, small) {
+    close: true,
+    px: { large: 18 },
+    draw(g, s, c) {
       const cx = s / 2;
       const octagon = (r, col) => {
         g.beginPath();
@@ -47,38 +55,38 @@ export const TRAFFIC_ICONS = {
         g.closePath(); g.fillStyle = col; g.fill();
       };
       octagon(s * 0.49, c['tc-stop']);
-      octagon(s * (small ? 0.4 : 0.44), c['tc-white']); // the border
-      octagon(s * (small ? 0.325 : 0.385), c['tc-stop']);
-      if (small) return;
+      octagon(s * 0.45, c['tc-white']); // the border
+      octagon(s * 0.4, c['tc-stop']);
       g.fillStyle = c['tc-white']; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${Math.round(s * 0.3)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
-      g.fillText('STOP', cx, cx + s * 0.02, s * 0.64);
+      g.font = `700 ${Math.round(s * 0.34)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
+      g.fillText('STOP', cx, cx + s * 0.02, s * 0.66);
     },
   },
   give_way: {
     slots: ['tc-stop', 'tc-white'],
+    close: true,
     draw(g, s, c) {
       g.beginPath(); g.moveTo(s * 0.06, s * 0.12); g.lineTo(s * 0.94, s * 0.12); g.lineTo(s / 2, s * 0.9); g.closePath();
       g.fillStyle = c['tc-white']; g.fill(); g.lineJoin = 'round'; g.lineWidth = s * 0.12; g.strokeStyle = c['tc-stop']; g.stroke();
     },
   },
-  // The railroad crossbuck (MUTCD R15-1): two white blades crossed at a right angle, edged in black, on its post. The
-  // words RAILROAD CROSSING go on the blades when the picture is large enough for letters (a sharp screen, a legend);
-  // smaller, the edged blades on a post stand alone. A bare X with round ends reads as "closed".
+  // The railroad crossbuck (MUTCD R15-1): two white blades crossed at a right angle, edged in black, on its post,
+  // with RAILROAD CROSSING on the blades. It is drawn as wide as its words need to be read (44 px, letters 6 px
+  // tall), and never without them. A bare X with round ends reads as "closed".
   level_crossing: {
     slots: ['tc-signal', 'tc-white'],
-    px: { small: 20, large: 28 },
+    close: true,
+    px: { large: 44 },
     draw(g, s, c) {
-      const cx = s / 2, cy = s * 0.45, len = s, wide = s * 0.26, edge = Math.max(1, s * 0.035);
-      g.fillStyle = c['tc-signal']; g.fillRect(cx - s * 0.045, cy, s * 0.09, s * 0.55 - 1); // the post
-      const lettered = wide >= 12;
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(wide * 0.62)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
+      const cx = s / 2, cy = s * 0.43, len = s * 0.96, wide = s * 0.22, edge = Math.max(1, s * 0.028);
+      g.fillStyle = c['tc-signal']; g.fillRect(cx - s * 0.04, cy, s * 0.08, s * 0.57 - 1); // the post
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(wide * 0.68)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
       // CROSSING runs up to the right, behind; RAILROAD runs down to the right, in front.
       for (const [turn, words] of [[-Math.PI / 4, ['CROSS', 'ING']], [Math.PI / 4, ['RAIL', 'ROAD']]]) {
         g.save(); g.translate(cx, cy); g.rotate(turn);
         g.fillStyle = c['tc-signal']; g.fillRect(-len / 2, -wide / 2, len, wide);
         g.fillStyle = c['tc-white']; g.fillRect(-len / 2 + edge, -wide / 2 + edge, len - 2 * edge, wide - 2 * edge);
-        if (lettered) { g.fillStyle = c['tc-signal']; words.forEach((w, i) => g.fillText(w, (i ? 1 : -1) * len * 0.27, wide * 0.04, len * 0.3)); }
+        g.fillStyle = c['tc-signal']; words.forEach((w, i) => g.fillText(w, (i ? 1 : -1) * len * 0.3, wide * 0.05, len * 0.35));
         g.restore();
       }
     },
@@ -105,6 +113,7 @@ export const TRAFFIC_ICONS = {
 // Crosswalks are in the data (kind "crossing") but not drawn: their icon, a grey square with white bars, crowded
 // every intersection (owner, 2026-12-06).
 const CONTROL_KINDS = ['traffic_signals', 'stop', 'give_way', 'mini_roundabout'];
+const SIGN_KINDS = CONTROL_KINDS.filter((k) => TRAFFIC_ICONS[k].close);
 
 function round(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
@@ -120,15 +129,15 @@ export function installTrafficIcons(map, tokens) {
   // Twice the screen's own pixels: shown at half size every edge is the average of four, so it is smooth, not stepped.
   const ratio = 2 * Math.min(2, Math.max(1, Math.ceil(globalThis.devicePixelRatio ?? 1)));
   const addAll = () => {
-    for (const variant of VARIANTS) for (const [kind, icon] of Object.entries(TRAFFIC_ICONS)) for (const size of ['small', 'large']) {
+    for (const variant of VARIANTS) for (const [kind, icon] of Object.entries(TRAFFIC_ICONS)) for (const size of icon.close ? ['large'] : ['small', 'large']) {
       const id = `tc-${kind}${size === 'small' ? '-s' : ''}-${variant}`;
       if (map.hasImage(id)) continue;
       const c = Object.fromEntries(icon.slots.map((s) => [s, tokens[`--map-${variant}-${s}`]]));
-      const px = Math.round((icon.px ?? ICON_PX)[size] * ratio);
+      const px = Math.round((icon.px?.[size] ?? ICON_PX[size]) * ratio);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = px;
       const g = canvas.getContext('2d');
-      icon.draw(g, px, c, size === 'small');
+      icon.draw(g, px, c);
       map.addImage(id, g.getImageData(0, 0, px, px), { pixelRatio: ratio });
     }
   };
@@ -145,10 +154,10 @@ export function installTrafficIcons(map, tokens) {
 export function trafficLayer(tokens, variant, url) {
   const t = (slot) => tokens[`--map-${variant}-${slot}`];
   // The small picture below LEGS_FROM, the large one from it; each is shown at its own size or a little larger.
+  // (A sign is not on the map below LEGS_FROM, so the small picture it does not have is never asked for.)
   const icon = (kind) => ['step', ['zoom'], ['concat', 'tc-', kind, `-s-${variant}`], LEGS_FROM, ['concat', 'tc-', kind, `-${variant}`]];
   const iconSize = ['interpolate', ['linear'], ['zoom'], ICONS_FROM, 1, LEGS_FROM - 0.001, 1.1, LEGS_FROM, 1, 19, 1.3];
   const mid = ['==', ['coalesce', ['get', 'mid'], 0], 1];
-  const allway = ['==', ['coalesce', ['get', 'allway'], 0], 1];
   const SRC = 'traffic';
   const bikeTrack = ['any', ['==', ['get', 'highway'], 'cycleway'], ['in', ['get', 'cycleway'], ['literal', ['track', 'separate']]]];
   const bikeLane = ['in', ['get', 'cycleway'], ['literal', ['lane', 'buffered_lane', 'shared_lane', 'share_busway']]];
@@ -180,23 +189,23 @@ export function trafficLayer(tokens, variant, url) {
         paint: { 'text-color': t('tc-label'), 'text-halo-color': t('label-halo'), 'text-halo-width': 1.6 } },
       // MapLibre places the top layer's symbols first, so each layer below gives way to the ones after it: a crossbuck
       // to a bus stop and a signal, a bus stop to a signal or a sign.
-      { id: 'traffic-rail', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: ICONS_FROM,
+      { id: 'traffic-rail', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: LEGS_FROM,
         filter: ['==', ['get', 'kind'], 'level_crossing'],
-        layout: { 'icon-image': icon('level_crossing'), 'icon-size': iconSize, 'icon-padding': 2 } },
+        layout: { 'icon-image': `tc-level_crossing-${variant}`, 'icon-size': iconSize, 'icon-padding': 2 } },
       { id: 'traffic-bus', type: 'symbol', source: SRC, 'source-layer': 'transit', minzoom: ICONS_FROM,
         layout: { 'icon-image': icon('bus'), 'icon-size': iconSize } },
       { id: 'traffic-control', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: ICONS_FROM,
-        // An all-way stop: one sign at its middle until LEGS_FROM (its leg signs are 8 m from the middle, and four of
-        // them are one red blob until then), the sign on each leg from there.
+        // A stop or yield sign: on its leg, from LEGS_FROM. The one sign the data keeps for the middle of an all-way
+        // stop (`mid`) is never drawn: it stood for the leg signs below LEGS_FROM, as an octagon without its word.
         filter: ['all', ['in', ['get', 'kind'], ['literal', CONTROL_KINDS]],
-          ['case', mid, ['<', ['zoom'], LEGS_FROM], allway, ['>=', ['zoom'], LEGS_FROM], true]],
+          ['case', mid, false, ['in', ['get', 'kind'], ['literal', SIGN_KINDS]], ['>=', ['zoom'], LEGS_FROM], true]],
         layout: {
           'icon-image': icon(['get', 'kind']),
           'icon-size': iconSize,
           // Signals win over signs when space is short.
           'symbol-sort-key': ['match', ['get', 'kind'], 'traffic_signals', 0, 'stop', 1, 'give_way', 1, 2],
           'icon-padding': 1,
-          // Below LEGS_FROM no icon is drawn on another; from it every leg's sign is shown, and they have the room.
+          // Below LEGS_FROM no signal is drawn on another; from it every leg's sign is shown, and they have the room.
           'icon-allow-overlap': ['step', ['zoom'], false, LEGS_FROM, true],
         } },
     ],

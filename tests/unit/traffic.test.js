@@ -52,15 +52,28 @@ describe('traffic-control layer', () => {
   });
   const control = () => trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-control');
   const shown = (zoom, properties) => featureFilter(control().filter, 'layers[0].filter').filter({ zoom }, { type: 1, properties });
-  it('an all-way stop is one sign at its middle below zoom 17, and a sign on each leg from zoom 17', () => {
+  it('an all-way stop has a sign on each leg from zoom 17 and nothing below it: the sign for its middle is never drawn', () => {
     expect(LEGS_FROM).toBe(17);
     const middle = { kind: 'stop', allway: 1, mid: 1 }, leg = { kind: 'stop', allway: 1, est: 1 };
-    expect([shown(16, middle), shown(16, leg)]).toEqual([true, false]);
+    expect([shown(16, middle), shown(16, leg)]).toEqual([false, false]);
     expect([shown(17, middle), shown(17, leg)]).toEqual([false, true]);
     expect([shown(19, middle), shown(19, leg)]).toEqual([false, true]);
   });
-  it('a signal, a yield sign and the sign of a one-street stop show at every zoom the layer has', () => {
-    for (const zoom of [16, 17, 19]) for (const kind of ['traffic_signals', 'stop', 'give_way']) expect(shown(zoom, { kind }), `${kind} at ${zoom}`).toBe(true);
+  it('a signal shows from zoom 16; stop, yield and rail-crossing signs only from zoom 17, where their words can be read', () => {
+    for (const zoom of [16, 17, 19]) expect(shown(zoom, { kind: 'traffic_signals' }), `signal at ${zoom}`).toBe(true);
+    for (const kind of ['stop', 'give_way']) expect([16, 16.9, 17, 19].map((zoom) => shown(zoom, { kind })), kind).toEqual([false, false, true, true]);
+    expect(trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-rail').minzoom).toBe(17);
+  });
+  it('a sign with words has one picture, the complete one: no small stop sign or crossbuck without its words', () => {
+    for (const kind of ['stop', 'give_way', 'level_crossing']) expect(TRAFFIC_ICONS[kind].close, kind).toBe(true);
+    for (const kind of ['traffic_signals', 'bus', 'mini_roundabout']) expect(TRAFFIC_ICONS[kind].close, kind).toBeUndefined();
+    expect(TRAFFIC_ICONS.stop.draw.length).toBe(3); // (canvas, size, colours): no "small" way to draw it
+    const said = [];
+    const g = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (w) => said.push(w) : () => {}), set: () => true });
+    TRAFFIC_ICONS.stop.draw(g, 36, {});
+    TRAFFIC_ICONS.level_crossing.draw(g, 88, {});
+    expect(said.join(' ')).toBe('STOP CROSS ING RAIL ROAD');
+    expect(JSON.stringify(trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-rail').layout['icon-image'])).not.toContain('-s-');
   });
   it('icons keep clear of each other below zoom 17; from 17 every leg has its sign even where they touch', () => {
     expect(control().layout['icon-allow-overlap']).toEqual(['step', ['zoom'], false, 17, true]);
