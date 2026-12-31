@@ -1,0 +1,471 @@
+{
+ "about": "What gets reviewed. Each view is a fixed camera, so round 1 and round 5 show the same place. 'probes' are the pixels where code reads colors and widths; they stay valid because the camera never moves. The builder may not edit this file.",
+ "size": [
+  1440,
+  900
+ ],
+ "targets": {
+  "day-map": {
+   "name": "The base map (Day), Hawthorne",
+   "base": "https://map.aitransportationtools.com/demo",
+   "compare": "google-maps",
+   "views": [
+    {
+     "id": "corridor",
+     "url": "{base}/?center=-118.3265,33.9095&zoom=15",
+     "ignore": [
+      [
+       0,
+       0,
+       245,
+       190
+      ],
+      [
+       505,
+       0,
+       935,
+       95
+      ],
+      [
+       640,
+       828,
+       800,
+       875
+      ],
+      [
+       1318,
+       828,
+       1432,
+       868
+      ],
+      [
+       1390,
+       5,
+       1432,
+       120
+      ]
+     ],
+     "probes": {
+      "main": [
+       722,
+       350
+      ],
+      "mainScan": [
+       710,
+       350,
+       735,
+       350
+      ],
+      "side": [
+       518,
+       555
+      ],
+      "sideScan": [
+       514,
+       555,
+       522,
+       555
+      ],
+      "land": [
+       640,
+       270
+      ]
+     }
+    },
+    {
+     "id": "street",
+     "url": "{base}/?center=-118.3265,33.9091&zoom=17",
+     "ignore": [
+      [
+       0,
+       0,
+       245,
+       190
+      ],
+      [
+       505,
+       0,
+       935,
+       95
+      ],
+      [
+       640,
+       828,
+       800,
+       875
+      ],
+      [
+       1318,
+       828,
+       1432,
+       868
+      ],
+      [
+       1390,
+       5,
+       1432,
+       120
+      ]
+     ],
+     "probes": {
+      "main": [
+       727,
+       480
+      ],
+      "mainScan": [
+       688,
+       480,
+       744,
+       480
+      ],
+      "side": [
+       561,
+       200
+      ],
+      "sideScan": [
+       540,
+       200,
+       585,
+       200
+      ],
+      "land": [
+       684,
+       560
+      ],
+      "building": [
+       565,
+       590
+      ],
+      "smallText": [
+       [
+        164,
+        406,
+        204,
+        419
+       ]
+      ]
+     }
+    },
+    {
+     "id": "tilt",
+     "url": "{base}/?v=1#16/33.9091/-118.3265/-45/55",
+     "ignore": [
+      [
+       0,
+       0,
+       245,
+       190
+      ],
+      [
+       505,
+       0,
+       935,
+       95
+      ],
+      [
+       640,
+       828,
+       800,
+       875
+      ],
+      [
+       1318,
+       828,
+       1432,
+       868
+      ],
+      [
+       1390,
+       5,
+       1432,
+       120
+      ]
+     ],
+     "probes": {}
+    }
+   ]
+  },
+  "crashiq-profile": {
+   "name": "CrashIQ Crash profile, map pane, Marine Avenue picked",
+   "base": "http://localhost:4173",
+   "compare": "google-maps",
+   "data": {
+    "source": "crashes"
+   },
+   "element": ".pmap",
+   "needsAddress": "Fill in url and steps for the page on the branch being reviewed.",
+   "views": [
+    {
+     "id": "profile",
+     "url": null,
+     "steps": [],
+     "probes": {
+      "main": [
+       320,
+       387
+      ],
+      "mainScan": [
+       320,
+       379,
+       320,
+       397
+      ],
+      "side": [
+       320,
+       317
+      ],
+      "sideScan": [
+       320,
+       309,
+       320,
+       327
+      ],
+      "land": [
+       320,
+       220
+      ],
+      "noBuildings": true,
+      "threeD": [
+       [
+        440,
+        195,
+        484,
+        300
+       ]
+      ],
+      "smallText": [
+       [
+        40,
+        522,
+        48,
+        534
+       ]
+      ]
+     },
+     "panels": [
+      [
+       14,
+       418,
+       454,
+       580
+      ],
+      [
+       634,
+       14,
+       830,
+       56
+      ]
+     ],
+     "picked": [
+      322,
+      250,
+      530,
+      360
+     ],
+     "ignore": [
+      [
+       14,
+       418,
+       454,
+       580
+      ],
+      [
+       634,
+       14,
+       830,
+       56
+      ]
+     ]
+    }
+   ]
+  },
+  "google-maps": {
+   "name": "Google Maps, the same places (comparison only)",
+   "reference": true,
+   "plain": true,
+   "views": [
+    {
+     "id": "corridor",
+     "url": "https://www.google.com/maps/@33.9095,-118.3265,16z",
+     "ignore": [
+      [
+       0,
+       0,
+       487,
+       70
+      ],
+      [
+       0,
+       0,
+       72,
+       900
+      ],
+      [
+       700,
+       855,
+       814,
+       886
+      ]
+     ],
+     "probes": {
+      "main": [
+       720,
+       622
+      ],
+      "mainScan": [
+       702,
+       622,
+       738,
+       622
+      ],
+      "side": [
+       517,
+       640
+      ],
+      "sideScan": [
+       506,
+       640,
+       526,
+       640
+      ],
+      "land": [
+       581,
+       726
+      ]
+     }
+    },
+    {
+     "id": "street",
+     "url": "https://www.google.com/maps/@33.9091,-118.3265,18z",
+     "ignore": [
+      [
+       0,
+       0,
+       487,
+       70
+      ],
+      [
+       0,
+       0,
+       72,
+       900
+      ],
+      [
+       700,
+       855,
+       814,
+       886
+      ],
+      [
+       1270,
+       5,
+       1440,
+       62
+      ],
+      [
+       1270,
+       752,
+       1440,
+       900
+      ],
+      [
+       88,
+       798,
+       174,
+       883
+      ]
+     ],
+     "probes": {
+      "main": [
+       700,
+       560
+      ],
+      "mainScan": [
+       682,
+       560,
+       744,
+       560
+      ],
+      "side": [
+       554,
+       342
+      ],
+      "sideScan": [
+       539,
+       342,
+       581,
+       342
+      ],
+      "land": [
+       576,
+       342
+      ],
+      "building": [
+       589,
+       342
+      ],
+      "smallText": [
+       [
+        610,
+        129,
+        666,
+        142
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  "selftest": {
+   "name": "Self-test: a made-up map, right and wrong",
+   "base": "http://127.0.0.1:8799",
+   "views": [
+    {
+     "id": "good",
+     "url": "{base}/index.html",
+     "probes": {}
+    },
+    {
+     "id": "bad",
+     "url": "{base}/index.html?bad=1",
+     "probes": {}
+    }
+   ]
+  },
+  "crashiq-drawings": {
+   "name": "CrashIQ road drawings: Along the road strip and collision diagram",
+   "base": "http://localhost:4173",
+   "needsAddress": "Fill in url, element and steps for the page on the branch being reviewed.",
+   "plain": true,
+   "data": {
+    "source": "crashes"
+   },
+   "only": [
+    "C4",
+    "C5",
+    "C6",
+    "U1",
+    "U2",
+    "U4",
+    "Q1",
+    "Q3",
+    "Q4",
+    "Q5"
+   ],
+   "views": [
+    {
+     "id": "strip",
+     "url": null,
+     "steps": [],
+     "probes": {}
+    },
+    {
+     "id": "street",
+     "url": null,
+     "steps": [],
+     "probes": {}
+    }
+   ]
+  }
+ }
+}
