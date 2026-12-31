@@ -9,7 +9,7 @@ import { controls } from './controls.mjs';
 
 const osm = process.argv[2] ?? 'data/california-latest.osm.pbf';
 const OUT = 'data/controls';
-const ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'road',
+const ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street',
   'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 const MINOR = new Set(['driveway', 'parking_aisle', 'alley', 'drive-through', 'emergency_access']);
 const KINDS = new Set(['traffic_signals', 'stop', 'give_way']);
@@ -36,7 +36,7 @@ readOsm(osm, {
     oneway.push(ow === '-1' || ow === 'reverse' ? -1 : ow === 'yes' || ow === 'true' || ow === '1' ? 1
       : ow !== 'no' && (tags.junction === 'roundabout' || tags.junction === 'circular' || tags.highway === 'motorway') ? 1 : 0);
     minor.push(tags.highway === 'service' && MINOR.has(tags.service));
-    names.push(tags.name ?? tags.ref ?? '');
+    names.push(tags.name ?? `(${tags.highway})`);
   },
 });
 say(`${points.length} signal, stop and yield points; ${oneway.length} roads with ${n} points`);

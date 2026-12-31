@@ -81,22 +81,35 @@ describe('stop signs: only the leg that stops', () => {
   it('an all-way stop mapped on the junction: a sign on every leg, a stop-line back', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-10, 0], [0, -10], [0, 10], [10, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [0, -8], [0, 8], [8, 0]]);
     expect(kinds(r, 'stop').every((f) => f.properties.est === 1 && f.properties.allway === 1)).toBe(true);
     expect(r.counts).toMatchObject({ allWayStops: 1, stopSigns: 4, stopSignsWorkedOut: 4 });
   });
   it('an all-way stop with two legs mapped: those keep their place, the other two are added', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [{ id: 31, kind: 'stop', tags: { stop: 'all' } }, { id: 41, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-10, 0], [0, -12], [0, 12], [10, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [0, -12], [0, 12], [8, 0]]);
     expect(kinds(r, 'stop').filter((f) => f.properties.est)).toHaveLength(2);
   });
-  it('an all-way stop: no sign on a driveway, nor on a one-way street that only leaves', () => {
+  it('an all-way stop: no sign on a one-way street that only leaves', () => {
     const { coords, ways } = cross();
-    ways[1] = { refs: [1, 41, 40], oneway: 1, name: 'Side St' }; // leaves northward
-    ways.push({ refs: [30, 31, 1], minor: true });
+    ways[1] = { refs: [1, 41, 40], oneway: 1, name: 'Side St' }; // leaves northward; nothing arrives from the south
     const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-10, 0], [10, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [8, 0]]);
+  });
+  it('a stop sign that is not for a street intersection is not drawn: a car park exit, or far from any crossing', () => {
+    const { coords, ways } = cross();
+    coords[60] = m(-90, 0); ways[0].refs = [10, 60, 11, 1, 21, 20]; // 90 m from the crossing
+    const r = controls(graphOf(ways, coords), [{ id: 60, kind: 'stop', tags: {} }]);
+    expect(kinds(r, 'stop')).toEqual([]);
+    expect(r.counts.notAtAnIntersection).toBe(1);
+  });
+  it('a sign with no direction half way between two crossings is for neither: listed, not drawn', () => {
+    const coords = { 1: m(0, 0), 2: m(60, 0), 5: m(31, 0), 10: m(-100, 0), 11: m(160, 0), 20: m(0, -100), 21: m(0, 100), 30: m(60, -100), 31: m(60, 100) };
+    const ways = [{ refs: [10, 1, 5, 2, 11], name: 'Main St' }, { refs: [20, 1, 21], name: 'A St' }, { refs: [30, 2, 31], name: 'B St' }];
+    const r = controls(graphOf(ways, coords), [{ id: 5, kind: 'stop', tags: {} }]);
+    expect(kinds(r, 'stop')).toEqual([]);
+    expect(r.unknown).toHaveLength(1);
   });
   it('a road cut into two ways near the intersection is still one leg', () => {
     const { coords, ways } = cross();

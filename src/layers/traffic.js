@@ -157,7 +157,7 @@ export function trafficLayer(tokens, variant, url) {
           // Signals win over signs when space is short.
           'symbol-sort-key': ['match', ['get', 'kind'], 'traffic_signals', 0, 'stop', 1, 'give_way', 1, 2],
           'icon-padding': 1,
-          'icon-allow-overlap': ['step', ['zoom'], false, 18, true],
+          'icon-allow-overlap': ['step', ['zoom'], false, 16, true],
         } },
       { id: 'traffic-bus', type: 'symbol', source: SRC, 'source-layer': 'transit', minzoom: 16,
         layout: { 'icon-image': icon('bus'), 'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.7, 19, 1] } },
