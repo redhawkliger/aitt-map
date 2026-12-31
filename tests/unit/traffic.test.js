@@ -122,10 +122,49 @@ describe('road details on a theme that asks for quiet lines (look.details)', () 
     const { THEMES } = await import('../../src/style/theme.js');
     const d = THEMES.find((t) => t.id === 'streets').look.details;
     // Lane counts stay beside the road for now: the review's small-text probe (map-review/views.json) reads the count beside W 135th St.
-    expect(d).toEqual({ bike: look.bike, lanes: { from: 17 } });
+    expect(d).toMatchObject({ bike: look.bike, lanes: { from: 17 } });
+    expect(Object.keys(d).sort()).toEqual(['bike', 'intersections', 'lanes']);
     expect(L('traffic-lanes-label', d).minzoom).toBe(17);
     expect(L('traffic-lanes-label', d).layout['text-offset']).toEqual([0, 1.15]);
     for (const t of THEMES.filter((x) => x.id !== 'streets')) expect(t.look?.details, t.id).toBeUndefined();
+  });
+});
+
+describe('intersections drawn as intersections (look.details.intersections)', () => {
+  const tokens = fakeTokens();
+  const ix = { from: 16, road: { major: '#EAE3D6', minor: '#FFFFFF' }, marks: { major: '#FFFFFF', minor: '#C2C9D0' }, curb: '#C2C9D0' };
+  const layers = (l) => trafficLayer(tokens, 'day', URL_, l).layers;
+  const NEW = ['traffic-corner', 'traffic-curb', 'traffic-crosswalk', 'traffic-stop-line'];
+  it('only a theme that asks gets them: Day and every other theme draw none', async () => {
+    for (const id of NEW) expect(layers().find((l) => l.id === id), id).toBeUndefined();
+    const { THEMES } = await import('../../src/style/theme.js');
+    for (const t of THEMES) expect(layers(t.look?.details).some((l) => NEW.includes(l.id)), t.id).toBe(t.id === 'streets');
+  });
+  it('they lie on the ground: first of the road details, under the map\'s names, from zoom 16', () => {
+    const ls = layers({ intersections: ix });
+    expect(ls.slice(0, 4).map((l) => l.id)).toEqual(NEW);
+    for (const l of ls.slice(0, 4)) expect(l, l.id).toMatchObject({ 'source-layer': 'intersection', minzoom: 16, metadata: { under: 'labels' } });
+    expect(ls.slice(4)).toEqual(layers()); // the icons and lines are untouched
+  });
+  it('corners are road surface in the road\'s own colour; crosswalks are bars, twice as wide each zoom', () => {
+    const ls = layers({ intersections: ix });
+    expect(ls[0].type).toBe('fill');
+    expect(ls[0].paint['fill-color']).toEqual(['case', ['==', ['get', 'on'], 'major'], '#EAE3D6', '#FFFFFF']);
+    expect(ls[2].paint['line-dasharray']).toEqual([0.5, 0.5]);
+    expect(ls[2].paint['line-width']).toEqual(['interpolate', ['exponential', 2], ['zoom'], 16, 3, 22, 192]);
+    expect(ls[3].paint['line-dasharray']).toBeUndefined(); // a stop line is solid
+  });
+  it('Streets\' corners match its road colours and the widths the shapes were cut to', async () => {
+    const { THEMES, checkTheme, INTERSECTION_WIDTHS } = await import('../../src/style/theme.js');
+    const { CORNER } = await import('../../scripts/controls.mjs');
+    const { CROSSWALK_PX16 } = await import('../../src/layers/traffic.js');
+    const t = THEMES.find((x) => x.id === 'streets');
+    expect(t.look.details.intersections.road).toEqual({ major: t.colors['road-major'], minor: t.colors['road-minor'] });
+    for (const k of ['major', 'minor']) expect(t.look.roads.widthAt[k].find((s) => s[0] === 16)[1]).toBe(INTERSECTION_WIDTHS[k]);
+    expect(CROSSWALK_PX16).toBe(CORNER.walk);
+    expect(checkTheme(t)).toEqual([]);
+    const wrong = checkTheme({ ...t, look: { ...t.look, details: { ...t.look.details, intersections: { from: 12, road: { major: '#000000', minor: '#FFFFFF' }, marks: { major: 'white', minor: '#C2C9D0' } } } } }).join(' | ');
+    for (const p of ['intersections.from', 'intersections.road.major', 'intersections.marks.major']) expect(wrong).toContain(p);
   });
 });
 

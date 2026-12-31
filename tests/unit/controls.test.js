@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { controls, graphOf, metres, degree, railCrossings, MID_REACH } from '../../scripts/controls.mjs';
+import { controls, graphOf, metres, degree, railCrossings, MID_REACH, intersections, CORNER } from '../../scripts/controls.mjs';
 
 // A hand-made street grid. One degree of latitude is 111,320 m; near the equator so is one of longitude.
 const m = (x, y) => [x / 111320, y / 111320];
@@ -181,5 +181,84 @@ describe('rail crossings: one crossbuck per crossing', () => {
     const r = railCrossings([m(0, 0), m(120, 0), m(124, 0)]);
     expect(r.map(at).sort((a, b) => a[0] - b[0])).toEqual([[0, 0], [122, 0]]);
     expect(railCrossings([])).toEqual([]);
+  });
+});
+
+describe('intersections with a signal: round corners, crosswalks, stop lines', () => {
+  // In the map's pixels at zoom 16 (px16), the unit the shapes are cut in: 1.194329 m at the equator.
+  const PX = 1.194329 / 111319.49;
+  const p = (x, y) => [x * PX, y * PX];
+  const xy = (c) => [Math.round(c[0] / PX * 10) / 10 + 0, Math.round(c[1] / PX * 10) / 10 + 0];
+  const widths = { major: 13, minor: 10 };
+  const signal = (id) => ({ id, kind: 'traffic_signals', tags: {} });
+  const part = (fs, name) => fs.filter((f) => f.properties.part === name);
+  const ends = (f) => f.geometry.coordinates.map(xy).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+  // A main road (13 wide) east-west and a side street (10 wide) north-south, crossing at (0,0).
+  const plainCross = () => graphOf([{ refs: [10, 1, 20], name: 'Main St', cls: 'major' }, { refs: [30, 1, 40], name: 'Side St', cls: 'minor' }],
+    { 1: p(0, 0), 10: p(-200, 0), 20: p(200, 0), 30: p(0, -200), 40: p(0, 200) });
+
+  it('four corners, each at the meeting of the two street edges, rounded by the kerb radius', () => {
+    const fs = intersections(plainCross(), [signal(1)], widths);
+    const corners = part(fs, 'corner');
+    expect(corners).toHaveLength(4);
+    expect(corners.map((f) => xy(f.geometry.coordinates[0][0])).sort((a, b) => a[0] - b[0] || a[1] - b[1])).toEqual([[-5, -6.5], [-5, 6.5], [5, -6.5], [5, 6.5]]);
+    // the north-east one: from the corner out along the main road's edge, round the kerb, back along the side street's
+    const ne = corners.find((f) => xy(f.geometry.coordinates[0][0]).join() === '5,6.5').geometry.coordinates[0].map(xy);
+    expect(ne[1]).toEqual([5 + CORNER.radius, 6.5]);
+    expect(ne.at(-2)).toEqual([5, 6.5 + CORNER.radius]);
+    for (const q of ne.slice(1, -1)) expect(Math.hypot(q[0] - (5 + CORNER.radius), q[1] - (6.5 + CORNER.radius))).toBeCloseTo(CORNER.radius, 0);
+    expect(corners.every((f) => f.properties.on === 'minor')).toBe(true); // a side street's mouth, in its colour
+    expect(part(fs, 'curb')).toHaveLength(4);
+  });
+  it('one crosswalk across each leg, edge to edge, just outside the corner', () => {
+    const walks = part(intersections(plainCross(), [signal(1)], widths), 'crosswalk').map(ends).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
+    expect(walks).toEqual([
+      [[-7.5, -6.5], [-7.5, 6.5]], // across the main road, west leg: 5 (the side street's edge) + 1 + half its 3
+      [[-5, -9], [5, -9]], // across the side street, south leg
+      [[-5, 9], [5, 9]],
+      [[7.5, -6.5], [7.5, 6.5]],
+    ]);
+  });
+  it('a stop line on the half that arrives (the right-hand side), before the crosswalk', () => {
+    const stops = part(intersections(plainCross(), [signal(1)], widths), 'stop').map(ends).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
+    expect(stops).toEqual([
+      [[-10.2, -6.5], [-10.2, 0]], // eastbound, on the south half
+      [[-5, 11.7], [0, 11.7]], // southbound, on the west half
+      [[0, -11.7], [5, -11.7]], // northbound
+      [[10.2, 0], [10.2, 6.5]], // westbound
+    ]);
+  });
+  it('a divided road is one arm: one crosswalk across both carriageways, a stop line only on the one that arrives', () => {
+    // Carriageways 14 apart: southbound at x=0, northbound at x=14. One signal point on each half.
+    const g = graphOf([{ refs: [40, 1, 30], name: 'Grand Blvd', cls: 'major', oneway: 1 }, { refs: [31, 2, 41], name: 'Grand Blvd', cls: 'major', oneway: 1 },
+      { refs: [10, 1, 2, 20], name: 'W Main St', cls: 'major' }],
+    { 1: p(0, 0), 2: p(14, 0), 10: p(-200, 0), 20: p(200, 0), 30: p(0, -200), 31: p(14, -200), 40: p(0, 200), 41: p(14, 200) });
+    const fs = intersections(g, [signal(1), signal(2)], widths);
+    expect(part(fs, 'corner')).toHaveLength(4);
+    expect(part(fs, 'corner').every((f) => f.properties.on === 'major')).toBe(true);
+    const walks = part(fs, 'crosswalk').map(ends);
+    expect(walks).toHaveLength(4);
+    expect(walks).toContainEqual([[-6.5, 9], [20.5, 9]]); // north arm: both carriageways
+    expect(walks).toContainEqual([[23, -6.5], [23, 6.5]]); // east arm, outside the far carriageway's edge
+    const stops = part(fs, 'stop').map(ends);
+    expect(stops).toHaveLength(4);
+    expect(stops).toContainEqual([[-6.5, 11.7], [6.5, 11.7]]); // southbound carriageway, all of it
+    expect(stops).toContainEqual([[7.5, -11.7], [20.5, -11.7]]); // northbound carriageway
+  });
+  it('nothing where there is no signal, where a street has no known width, or where two streets do not cross', () => {
+    expect(intersections(plainCross(), [{ id: 1, kind: 'stop', tags: {} }], widths)).toEqual([]);
+    const trunk = graphOf([{ refs: [10, 1, 20], name: 'Highway 1', cls: 'highway' }, { refs: [30, 1, 40], name: 'Side St', cls: 'minor' }],
+      { 1: p(0, 0), 10: p(-200, 0), 20: p(200, 0), 30: p(0, -200), 40: p(0, 200) });
+    expect(intersections(trunk, [signal(1)], widths)).toEqual([]);
+    const midblock = graphOf([{ refs: [10, 1, 20], name: 'Main St', cls: 'major' }], { 1: p(0, 0), 10: p(-200, 0), 20: p(200, 0) });
+    expect(intersections(midblock, [signal(1)], widths)).toEqual([]);
+  });
+  it('a T: three corners are not made up, the two real ones are drawn, with a crosswalk on each leg', () => {
+    const g = graphOf([{ refs: [10, 1, 20], name: 'Main St', cls: 'major' }, { refs: [30, 1], name: 'Side St', cls: 'minor' }],
+      { 1: p(0, 0), 10: p(-200, 0), 20: p(200, 0), 30: p(0, -200) });
+    const fs = intersections(g, [signal(1)], widths);
+    expect(part(fs, 'corner')).toHaveLength(2);
+    expect(part(fs, 'crosswalk')).toHaveLength(3);
   });
 });

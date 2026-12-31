@@ -25,6 +25,10 @@ export const LEGS_FROM = 17;
 /** An icon's width on screen, in px, below LEGS_FROM and from it (before 'icon-size' grows it with zoom). */
 export const ICON_PX = { small: 16, large: 20 };
 
+/** A crosswalk's and a stop line's width in map px at zoom 16 (CORNER.walk in scripts/controls.mjs is the crosswalk's). */
+export const CROSSWALK_PX16 = 3;
+export const STOP_LINE_PX16 = 0.7;
+
 // Each icon: the token slots it uses and how to draw it on an s x s canvas (s is in picture pixels). `close: true`
 // marks a sign shown only from LEGS_FROM; `px` is its own width on screen where ICON_PX does not suit it.
 export const TRAFFIC_ICONS = {
@@ -150,13 +154,18 @@ export function installTrafficIcons(map, tokens) {
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {string} variant  one of VARIANTS
  * @param {string} url  full pmtiles:// URL of traffic.pmtiles
- * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number}}} [look]
+ * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number},
+ *         intersections?: {from: number, road: {major: string, minor: string}, marks: {major: string, minor: string}, curb?: string}}} [look]
  *        a theme's own way with the details (its look.details); without it they are drawn as on Day.
  *        bike: bike paths and lanes as a line this wide in this colour. lanes: lane counts from this zoom and, with
  *        inside, in the middle of the road and under the map's names (which then win the space).
+ *        intersections: at every intersection with a signal, from this zoom: round corners (the road surface inside
+ *        the kerb, in the theme's own road colours), one crosswalk across each leg and a stop line before it, in the
+ *        `marks` colour for the road they lie on. They are cut to the road widths of the Streets theme
+ *        (scripts/controls.mjs, intersections), so only a theme that draws its roads that wide may ask for them.
  */
 export function trafficLayer(tokens, variant, url, look = {}) {
-  const { bike, lanes: lanesLook } = look ?? {};
+  const { bike, lanes: lanesLook, intersections: ix } = look ?? {};
   const t = (slot) => tokens[`--map-${variant}-${slot}`];
   // The small picture below LEGS_FROM, the large one from it; each is shown at its own size or a little larger.
   // (A sign is not on the map below LEGS_FROM, so the small picture it does not have is never asked for.)
@@ -166,12 +175,30 @@ export function trafficLayer(tokens, variant, url, look = {}) {
   const SRC = 'traffic';
   const bikeTrack = ['any', ['==', ['get', 'highway'], 'cycleway'], ['in', ['get', 'cycleway'], ['literal', ['track', 'separate']]]];
   const bikeLane = ['in', ['get', 'cycleway'], ['literal', ['lane', 'buffered_lane', 'shared_lane', 'share_busway']]];
+  // Shapes on the ground: under the map's names, as wide in px as they are on the street (twice as wide each zoom).
+  const onMajor = ['==', ['get', 'on'], 'major'];
+  const part = (name) => ['==', ['get', 'part'], name];
+  const ground = (px16) => ['interpolate', ['exponential', 2], ['zoom'], 16, px16, 22, px16 * 64];
+  const groundLayer = (id, type, filter, paint, layout) => ({ id, type, source: SRC, 'source-layer': 'intersection', minzoom: ix.from,
+    metadata: { under: 'labels' }, filter, paint, ...(layout ? { layout } : {}) });
+  const intersections = !ix ? [] : [
+    groundLayer('traffic-corner', 'fill', part('corner'), { 'fill-color': ['case', onMajor, ix.road.major, ix.road.minor] }),
+    // A side street has an edge line; its rounded corner carries it round. (A main road has none to carry.)
+    ...(ix.curb ? [groundLayer('traffic-curb', 'line', ['all', part('curb'), ['!', onMajor]], { 'line-color': ix.curb, 'line-width': 1 },
+      { 'line-cap': 'round', 'line-join': 'round' })] : []),
+    // Bars along the way traffic runs (the high-visibility crosswalk): a line as wide as the crosswalk, dashed.
+    groundLayer('traffic-crosswalk', 'line', part('crosswalk'), { 'line-color': ['case', onMajor, ix.marks.major, ix.marks.minor],
+      'line-width': ground(CROSSWALK_PX16), 'line-dasharray': [0.5, 0.5] }),
+    groundLayer('traffic-stop-line', 'line', part('stop'), { 'line-color': ['case', onMajor, ix.marks.major, ix.marks.minor],
+      'line-width': ground(STOP_LINE_PX16) }),
+  ];
   const lanes = ['concat', ['to-string', ['get', 'lanes']], ['case', ['==', ['get', 'lanes'], 1], ' lane', ' lanes']];
   return {
     id: SRC, name: 'Road details', group: 'data', visible: true, opacity: 1,
     // No attribution here: the basemap already credits OpenStreetMap, and MapLibre would list it twice.
     source: { type: 'vector', url },
     layers: [
+      ...intersections,
       { id: 'traffic-bike', type: 'line', source: SRC, 'source-layer': 'streets', minzoom: 13, filter: bikeTrack,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': bike?.color ?? t('tc-bike'), 'line-width': bike?.width ?? ['interpolate', ['linear'], ['zoom'], 13, 1, 16, 2, 19, 4],

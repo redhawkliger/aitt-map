@@ -260,3 +260,137 @@ export function graphOf(ways, coords) {
   ways.forEach((w, way) => w.refs.forEach((id, pos) => { if (!index.has(id)) index.set(id, []); index.get(id).push({ way, pos }); }));
   return { waysAt: (id) => index.get(id) ?? [], way: (i) => ways[i], coord: (id) => (index.has(id) ? coords[id] : undefined) };
 }
+
+// --- What a signalized intersection looks like on the ground: round corners, crosswalks, stop lines. ---
+// Worked out flat, in "px16": the map's own pixels at zoom 16 (about a metre in California). A theme that draws its
+// streets a fixed number of px wide at zoom 16 and doubles them each zoom draws them this many px16 wide everywhere,
+// so a shape worked out in px16 sits on the drawn street's edge at any latitude.
+const PX16 = 40075016.686 / (512 * 2 ** 16); // Web Mercator metres in one map pixel at zoom 16
+const R = 6378137;
+const toPx = (c) => [(R * c[0] * Math.PI) / 180 / PX16, (R * Math.log(Math.tan(Math.PI / 4 + (c[1] * Math.PI) / 360))) / PX16];
+const toLonLat = (p) => [+(((p[0] * PX16) / R) * 180 / Math.PI).toFixed(7), +((2 * Math.atan(Math.exp((p[1] * PX16) / R)) - Math.PI / 2) * 180 / Math.PI).toFixed(7)];
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+const left = (u) => [-u[1], u[0]]; // a quarter turn anticlockwise: the side traffic arriving along -u keeps to
+export const CORNER = { radius: 8, walk: 3, setBack: 1, stopGap: 1.2, look: 20, minAngle: 50, maxAngle: 130, far: 45 };
+
+/**
+ * Corners, crosswalks and stop lines for every intersection that has a signal. Streets of a divided road are one arm:
+ * one crosswalk across both carriageways, a stop line on the carriageway that arrives. A two-way street has its stop
+ * line on the arriving (right-hand) half. Only intersections whose streets all have a known width are drawn, and only
+ * corners between 50 and 130 degrees: anything else is left as the plain map.
+ * @param g       the road graph; way(i).cls is the street's width class ('major', 'minor', 'link' or another)
+ * @param points  the signal points, as for controls()
+ * @param {{major: number, minor: number}} widths  how wide the map draws each class, in px at zoom 16
+ * @returns {object[]}  GeoJSON: polygons { part: 'corner', on } (the road surface inside a rounded kerb), lines
+ *   { part: 'curb', on } (the kerb's arc), { part: 'crosswalk', on } and { part: 'stop', on }. `on` is the class of
+ *   the street the piece lies on (a corner is 'major' only between two main roads).
+ */
+export function intersections(g, points, widths, o = CORNER) {
+  const out = [];
+  const seeds = new Set();
+  for (const s of points) {
+    if (s.kind !== 'traffic_signals' || !g.coord(s.id)) continue;
+    const at = crossing(g, s.id) ? s.id : junctionFor(g, s.id, s.tags, SIGNAL_REACH)?.id;
+    if (at !== undefined) seeds.add(at);
+  }
+  const outs = (j) => { const r = []; for (const { way, pos } of g.waysAt(j)) for (const dir of [1, -1]) { const w = g.way(way); if (pos + dir >= 0 && pos + dir < w.refs.length) r.push({ way, pos, dir, w }); } return r; };
+  // The halves of a divided road's intersection are one intersection.
+  const setOf = new Map();
+  for (const j of seeds) {
+    if (setOf.has(j)) continue;
+    const nodes = [j]; setOf.set(j, nodes);
+    for (let k = 0; k < nodes.length; k++) for (const e of outs(nodes[k])) {
+      walk(g, nodes[k], e.way, e.pos, e.dir, SAME_INTERSECTION, (n) => {
+        if (!crossing(g, n)) return false;
+        if (!setOf.has(n) && sameIntersection(g, nodes[k], n)) { nodes.push(n); setOf.set(n, nodes); }
+        return true;
+      });
+    }
+  }
+  const line = (a, b, properties) => out.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: [toLonLat(a), toLonLat(b)] } });
+  each: for (const nodes of new Set(setOf.values())) {
+    const inSet = new Set(nodes);
+    const at = nodes.map((n) => toPx(g.coord(n)));
+    const c = [0, 1].map((k) => at.reduce((s, p) => s + p[k], 0) / at.length);
+    // The legs: every street piece that leaves the intersection.
+    const legs = [];
+    for (const j of nodes) for (const e of outs(j)) {
+      const firstId = e.w.refs[e.pos + e.dir]; const first = g.coord(firstId);
+      if (!first) continue each;
+      const path = [toPx(g.coord(j)), toPx(first)]; let inside = inSet.has(firstId);
+      if (!inside) walk(g, j, e.way, e.pos, e.dir, SAME_INTERSECTION, (n) => {
+        if (n === firstId) return false;
+        if (inSet.has(n)) { inside = true; return true; }
+        path.push(toPx(g.coord(n))); return false;
+      });
+      if (inside) continue;
+      const cls = e.w.cls;
+      if (cls === 'link') continue; // a turning lane: part of the corner, not a leg
+      if (!(widths[cls] > 0)) continue each;
+      // Which way the leg runs: to the point o.look along it.
+      let rest = o.look; let q = path[1];
+      for (let i = 1; i < path.length; i++) {
+        const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+        if (d >= rest) { q = add(path[i - 1], add(path[i], path[i - 1], -1), d ? rest / d : 0); rest = 0; break; }
+        rest -= d; q = path[i];
+      }
+      const v = add(q, path[0], -1); const len = Math.hypot(v[0], v[1]);
+      if (len < 5) continue each; // a stub: no telling where it goes
+      legs.push({ j, u: [v[0] / len, v[1] / len], mid: add(path[0], v, 0.5), cls, w: widths[cls],
+        flow: (e.w.oneway || 0) * e.dir, name: plain(e.w.name) }); // flow 1: leaves, -1: arrives, 0: both
+    }
+    // The arms: the two carriageways of a divided road are one arm.
+    const arms = [];
+    for (const leg of legs) {
+      const arm = arms.find((a) => a.legs.every((l) => l.flow && leg.flow && l.j !== leg.j && l.name === leg.name && dot(l.u, leg.u) > Math.cos((25 * Math.PI) / 180)));
+      if (arm) arm.legs.push(leg); else arms.push({ legs: [leg] });
+    }
+    if (arms.length < 3) continue;
+    for (const a of arms) {
+      const s = a.legs.reduce((t, l) => add(t, l.u), [0, 0]); const len = Math.hypot(s[0], s[1]);
+      a.u = [s[0] / len, s[1] / len]; a.n = left(a.u); a.angle = Math.atan2(a.u[1], a.u[0]);
+      for (const l of a.legs) l.off = dot(add(l.mid, c, -1), a.n);
+      a.lo = Math.min(...a.legs.map((l) => l.off - l.w / 2)); a.hi = Math.max(...a.legs.map((l) => l.off + l.w / 2));
+      a.cls = a.legs.some((l) => l.cls === 'major') ? 'major' : 'minor';
+      a.corners = [];
+    }
+    arms.sort((a, b) => a.angle - b.angle);
+    // The corners: between each arm and the next one anticlockwise.
+    const pieces = [];
+    for (let i = 0; i < arms.length; i++) {
+      const A = arms[i]; const B = arms[(i + 1) % arms.length];
+      const turn = ((B.angle - A.angle + 2 * Math.PI) % (2 * Math.PI)) * 180 / Math.PI;
+      if (turn < o.minAngle || turn > o.maxAngle) continue;
+      const D = add(add(c, B.n, B.lo), add(c, A.n, A.hi), -1); const x = cross(A.u, B.u);
+      const a = cross(D, B.u) / x; const b = cross(D, A.u) / x; // how far out along each arm the corner is
+      if (!(a > 0 && a < o.far && b > 0 && b < o.far)) continue;
+      A.corners.push(a); B.corners.push(b);
+      const C = add(add(c, A.n, A.hi), A.u, a);
+      const d = o.radius / Math.tan((turn * Math.PI) / 360);
+      const TA = add(C, A.u, d); const O = add(TA, A.n, o.radius);
+      const from = Math.atan2(TA[1] - O[1], TA[0] - O[0]); const sweep = -(Math.PI - (turn * Math.PI) / 180);
+      const arc = [];
+      for (let k = 0; k <= 8; k++) { const t = from + (sweep * k) / 8; arc.push([O[0] + o.radius * Math.cos(t), O[1] + o.radius * Math.sin(t)]); }
+      const on = A.cls === 'major' && B.cls === 'major' ? 'major' : 'minor';
+      pieces.push({ type: 'Feature', properties: { part: 'corner', on }, geometry: { type: 'Polygon', coordinates: [[C, ...arc, C].map(toLonLat)] } });
+      pieces.push({ type: 'Feature', properties: { part: 'curb', on }, geometry: { type: 'LineString', coordinates: arc.map(toLonLat) } });
+    }
+    if (!pieces.length) continue;
+    out.push(...pieces);
+    // A crosswalk across each arm just outside its corners, and a stop line before it where traffic arrives.
+    for (const A of arms) {
+      if (!A.corners.length) continue;
+      const s = Math.max(...A.corners) + o.setBack;
+      const across = add(c, A.u, s + o.walk / 2);
+      line(add(across, A.n, A.lo), add(across, A.n, A.hi), { part: 'crosswalk', on: A.cls });
+      const stop = add(c, A.u, s + o.walk + o.stopGap);
+      for (const l of A.legs) {
+        if (l.flow === 1) continue;
+        line(add(stop, A.n, l.flow ? l.off - l.w / 2 : l.off), add(stop, A.n, l.off + l.w / 2), { part: 'stop', on: l.cls });
+      }
+    }
+  }
+  return out;
+}

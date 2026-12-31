@@ -45,9 +45,15 @@
  *                                                             (they face the screen); lying on the ground the far ones
  *                                                             shrink to a scribble
  *     "details": { "bike": {"color", "width"},                Road details on this theme (trafficLayer's last argument):
- *                  "lanes": {"from": 17, "inside": true} }    bike paths as a thin line in this colour; lane counts only
+ *                  "lanes": {"from": 17, "inside": true},     bike paths as a thin line in this colour; lane counts only
  *                                                             from this zoom and, with "inside", in the middle of the
  *                                                             road and under the names
+ *                  "intersections": {"from": 16,              at signals, from this zoom: round corners in the road
+ *                    "road": {"major", "minor"},              colours (the theme's own road-major and road-minor), a
+ *                    "marks": {"major", "minor"},             crosswalk on each leg and a stop line before it in the
+ *                    "curb": "#C2C9D0"} }                     marks colour for that road; the side-street edge line.
+ *                                                             Cut to the widths in roads.widthAt at zoom 16 (major 13,
+ *                                                             minor 10): only for a theme that draws its roads so
  *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
  *   }
  * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
@@ -69,6 +75,8 @@ import streets from '../themes/streets.json' with { type: 'json' };
  * Streets comes last: Day's colours with streets drawn for close work, kept apart so that Day stays as it is.
  */
 export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo, streets];
+/** The road widths (px at zoom 16) the corners, crosswalks and stop lines in the road-details file are cut to. */
+export const INTERSECTION_WIDTHS = { major: 13, minor: 10 };
 export const ROAD_CLASSES = ['highway', 'major', 'link', 'minor', 'other'];
 /** The accent colour must stand out this much from the theme's land, water and main roads. */
 export const MIN_DATA_CONTRAST = 3;
@@ -124,6 +132,17 @@ export function checkTheme(theme) {
     else if (HEX.test(details.bike.color ?? '') && chroma(details.bike.color) > MAX_BASE_CHROMA) problems.push(`look.details.bike.color is too colourful for a quiet base (${chroma(details.bike.color)}; at most ${MAX_BASE_CHROMA})`);
   }
   if (details.lanes !== undefined && !(details.lanes?.from > 0 && details.lanes.from <= 22)) problems.push('look.details.lanes must be like {"inside": true, "from": 17}');
+  if (details.intersections !== undefined) {
+    const ix = details.intersections ?? {};
+    if (!(ix.from >= 16 && ix.from <= 22)) problems.push('look.details.intersections.from must be a zoom from 16: the shapes are cut to the road widths drawn from there');
+    for (const k of ['major', 'minor']) {
+      colour(ix.marks?.[k] ?? '', `look.details.intersections.marks.${k}`);
+      if ((ix.road?.[k] ?? '').toLowerCase() !== (theme.colors?.[`road-${k}`] ?? '').toLowerCase()) problems.push(`look.details.intersections.road.${k} must be the theme's road-${k} colour: a corner is road surface`);
+      const at16 = roads.widthAt?.[k]?.find((s) => s[0] === 16)?.[1];
+      if (at16 !== INTERSECTION_WIDTHS[k]) problems.push(`look.details.intersections needs look.roads.widthAt.${k} to be ${INTERSECTION_WIDTHS[k]} px at zoom 16: the shapes in the road-details file are cut to that width`);
+    }
+    colour(ix.curb, 'look.details.intersections.curb');
+  }
   const labels = look.labels ?? {};
   for (const [k, v] of Object.entries(labels.repeat ?? {})) {
     if (!['major', 'minor'].includes(k)) problems.push(`look.labels.repeat: "${k}" is not major or minor`);

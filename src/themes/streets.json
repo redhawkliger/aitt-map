@@ -95,6 +95,18 @@
    },
    "lanes": {
     "from": 17
+   },
+   "intersections": {
+    "from": 16,
+    "road": {
+     "major": "#EAE3D6",
+     "minor": "#FFFFFF"
+    },
+    "marks": {
+     "major": "#FFFFFF",
+     "minor": "#C2C9D0"
+    },
+    "curb": "#C2C9D0"
    }
   }
  },

@@ -14,12 +14,18 @@ args:
   controls_path:
     description: Signals, stop and yield signs worked out by scripts/build-controls.mjs
     default: data/controls/controls.geojson
+  intersections_path:
+    description: Round corners, crosswalks and stop lines at signals, worked out by scripts/build-controls.mjs
+    default: data/controls/intersections.geojson
   minzoom: 12
   maxzoom: 15
 sources:
   osm:
     type: osm
     local_path: '${ args.osm_path }'
+  intersections:
+    type: geojson
+    local_path: '${ args.intersections_path }'
   controls:
     type: geojson
     local_path: '${ args.controls_path }'
@@ -75,6 +81,27 @@ layers:
             tag_value: stop
           - key: direction
             tag_value: direction
+  # What an intersection with a signal looks like on the ground, cut to the widths the Streets theme draws its roads
+  # (scripts/controls.mjs, intersections): part = corner (the road surface inside a rounded kerb), curb (the kerb's
+  # arc), crosswalk (one line across each arm) or stop (the stop line); on = major or minor, the street it lies on.
+  - id: intersection
+    features:
+      - source: intersections
+        geometry: polygon
+        min_zoom: 15
+        attributes:
+          - key: part
+            tag_value: part
+          - key: 'on'
+            tag_value: 'on'
+      - source: intersections
+        geometry: line
+        min_zoom: 15
+        attributes:
+          - key: part
+            tag_value: part
+          - key: 'on'
+            tag_value: 'on'
   # Streets with what is known about them: lanes, speed, one-way, bike facilities.
   - id: streets
     features:
