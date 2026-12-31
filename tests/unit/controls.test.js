@@ -191,6 +191,9 @@ describe('intersections with a signal: round corners, crosswalks, stop lines', (
   const xy = (c) => [Math.round(c[0] / PX * 10) / 10 + 0, Math.round(c[1] / PX * 10) / 10 + 0];
   const widths = { major: 13, minor: 10 };
   const signal = (id) => ({ id, kind: 'traffic_signals', tags: {} });
+  // The same lines, to a twentieth of a px (a crosswalk's ends fall on quarter px, which rounding to a tenth would split).
+  const fine = (f) => f.geometry.coordinates.map((c) => [c[0] / PX, c[1] / PX]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const same = (got, want) => got.flat().every((v, i) => Math.abs(v - want.flat()[i]) < 0.05);
   const part = (fs, name) => fs.filter((f) => f.properties.part === name);
   const ends = (f) => f.geometry.coordinates.map(xy).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
@@ -205,28 +208,38 @@ describe('intersections with a signal: round corners, crosswalks, stop lines', (
     expect(corners.map((f) => xy(f.geometry.coordinates[0][0])).sort((a, b) => a[0] - b[0] || a[1] - b[1])).toEqual([[-5, -6.5], [-5, 6.5], [5, -6.5], [5, 6.5]]);
     // the north-east one: from the corner out along the main road's edge, round the kerb, back along the side street's
     const ne = corners.find((f) => xy(f.geometry.coordinates[0][0]).join() === '5,6.5').geometry.coordinates[0].map(xy);
-    expect(ne[1]).toEqual([5 + CORNER.radius, 6.5]);
-    expect(ne.at(-2)).toEqual([5, 6.5 + CORNER.radius]);
-    for (const q of ne.slice(1, -1)) expect(Math.hypot(q[0] - (5 + CORNER.radius), q[1] - (6.5 + CORNER.radius))).toBeCloseTo(CORNER.radius, 0);
+    const r = CORNER.radius.minor; // a side street's corner: about 6 m
+    expect(r).toBeGreaterThanOrEqual(12);
+    expect(CORNER.radius.major).toBeGreaterThanOrEqual(16); // between two main roads: 8 m or more, so the curve is seen
+    expect(ne[1]).toEqual([5 + r, 6.5]);
+    expect(ne.at(-2)).toEqual([5, 6.5 + r]);
+    for (const q of ne.slice(1, -1)) expect(Math.hypot(q[0] - (5 + r), q[1] - (6.5 + r))).toBeCloseTo(r, 0);
     expect(corners.every((f) => f.properties.on === 'minor')).toBe(true); // a side street's mouth, in its colour
     expect(part(fs, 'curb')).toHaveLength(4);
   });
-  it('one crosswalk across each leg, edge to edge, just outside the corner', () => {
-    const walks = part(intersections(plainCross(), [signal(1)], widths), 'crosswalk').map(ends).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
-    expect(walks).toEqual([
-      [[-7.5, -6.5], [-7.5, 6.5]], // across the main road, west leg: 5 (the side street's edge) + 1 + half its 3
-      [[-5, -9], [5, -9]], // across the side street, south leg
-      [[-5, 9], [5, 9]],
-      [[7.5, -6.5], [7.5, 6.5]],
-    ]);
+  it('one crosswalk across each leg, in the curve of the corner, a whole number of bars that ends inside the kerbs', () => {
+    const walks = part(intersections(plainCross(), [signal(1)], widths), 'crosswalk').map(fine).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
+    const want = [
+      // Across the main road, west leg: 5 (the side street's edge) + half the corner's 12 + half its own 3. The road is
+      // 13.76 from kerb to kerb at the crosswalk's outer edge: 5 bars and 4 gaps of 1.5 are 13.5, in the middle.
+      [[-12.5, -6.75], [-12.5, 6.75]],
+      [[-5.25, -14], [5.25, -14]], // across the side street, south leg: 10.76 between the kerbs, 4 bars and 3 gaps
+      [[-5.25, 14], [5.25, 14]],
+      [[12.5, -6.75], [12.5, 6.75]],
+    ];
+    expect(walks).toHaveLength(4);
+    walks.forEach((w, i) => expect(same(w, want[i]), JSON.stringify(w)).toBe(true));
+    // No bar outside the road: each end is within the kerb's curve at the crosswalk's outer edge.
+    const bulge = (x) => CORNER.radius.minor - Math.sqrt(CORNER.radius.minor ** 2 - (17 - x) ** 2);
+    expect(6.75).toBeLessThanOrEqual(6.5 + bulge(14));
   });
   it('a stop line on the half that arrives (the right-hand side), before the crosswalk', () => {
     const stops = part(intersections(plainCross(), [signal(1)], widths), 'stop').map(ends).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
     expect(stops).toEqual([
-      [[-10.2, -6.5], [-10.2, 0]], // eastbound, on the south half
-      [[-5, 11.7], [0, 11.7]], // southbound, on the west half
-      [[0, -11.7], [5, -11.7]], // northbound
-      [[10.2, 0], [10.2, 6.5]], // westbound
+      [[-15.2, -6.5], [-15.2, 0]], // eastbound, on the south half
+      [[-5, 16.7], [0, 16.7]], // southbound, on the west half
+      [[0, -16.7], [5, -16.7]], // northbound
+      [[15.2, 0], [15.2, 6.5]], // westbound
     ]);
   });
   it('a divided road is one arm: one crosswalk across both carriageways, a stop line only on the one that arrives', () => {
@@ -237,14 +250,14 @@ describe('intersections with a signal: round corners, crosswalks, stop lines', (
     const fs = intersections(g, [signal(1), signal(2)], widths);
     expect(part(fs, 'corner')).toHaveLength(4);
     expect(part(fs, 'corner').every((f) => f.properties.on === 'major')).toBe(true);
-    const walks = part(fs, 'crosswalk').map(ends);
+    const walks = part(fs, 'crosswalk').map(fine);
     expect(walks).toHaveLength(4);
-    expect(walks).toContainEqual([[-6.5, 9], [20.5, 9]]); // north arm: both carriageways
-    expect(walks).toContainEqual([[23, -6.5], [23, 6.5]]); // east arm, outside the far carriageway's edge
+    expect(walks.some((w) => same(w, [[-7.25, 17], [21.25, 17]]))).toBe(true); // north arm: both carriageways (10 bars in 29.06)
+    expect(walks.some((w) => same(w, [[31, -6.75], [31, 6.75]]))).toBe(true); // east arm, outside the far carriageway's edge
     const stops = part(fs, 'stop').map(ends);
     expect(stops).toHaveLength(4);
-    expect(stops).toContainEqual([[-6.5, 11.7], [6.5, 11.7]]); // southbound carriageway, all of it
-    expect(stops).toContainEqual([[7.5, -11.7], [20.5, -11.7]]); // northbound carriageway
+    expect(stops).toContainEqual([[-6.5, 19.7], [6.5, 19.7]]); // southbound carriageway, all of it
+    expect(stops).toContainEqual([[7.5, -19.7], [20.5, -19.7]]); // northbound carriageway
   });
   it('nothing where there is no signal, where a street has no known width, or where two streets do not cross', () => {
     expect(intersections(plainCross(), [{ id: 1, kind: 'stop', tags: {} }], widths)).toEqual([]);

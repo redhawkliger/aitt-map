@@ -273,7 +273,11 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 const left = (u) => [-u[1], u[0]]; // a quarter turn anticlockwise: the side traffic arriving along -u keeps to
-export const CORNER = { radius: 8, walk: 3, setBack: 1, stopGap: 1.2, look: 20, minAngle: 50, maxAngle: 130, far: 45 };
+// radius: the kerb's radius, about 9 m between two main roads and 6 m at a side street (a px16 is half a metre here);
+// a corner sharper or blunter than a right angle gets a smaller one, so that its curve ends within `reach` of the
+// corner. back: how far round the curve the crosswalk starts (half-way along the straight it replaces), walk: how wide
+// it is, bar: its bars and the gaps between them, stopGap: from the crosswalk to the stop line.
+export const CORNER = { radius: { major: 18, minor: 12 }, reach: 22, walk: 3, bar: 1.5, back: 0.5, stopGap: 1.2, look: 20, minAngle: 50, maxAngle: 130, far: 45 };
 
 /**
  * Corners, crosswalks and stop lines for every intersection that has a signal. Streets of a divided road are one arm:
@@ -283,6 +287,8 @@ export const CORNER = { radius: 8, walk: 3, setBack: 1, stopGap: 1.2, look: 20, 
  * @param g       the road graph; way(i).cls is the street's width class ('major', 'minor', 'link' or another)
  * @param points  the signal points, as for controls()
  * @param {{major: number, minor: number}} widths  how wide the map draws each class, in px at zoom 16
+ * A crosswalk ends at the kerbs: where it lies in the curve of a corner the road is wider, and it is as long as a whole
+ * number of bars and gaps that fits between the kerbs at its outer edge, in the middle. No bar is outside the road.
  * @returns {object[]}  GeoJSON: polygons { part: 'corner', on } (the road surface inside a rounded kerb), lines
  *   { part: 'curb', on } (the kerb's arc), { part: 'crosswalk', on } and { part: 'stop', on }. `on` is the class of
  *   the street the piece lies on (a corner is 'major' only between two main roads).
@@ -354,7 +360,7 @@ export function intersections(g, points, widths, o = CORNER) {
       for (const l of a.legs) l.off = dot(add(l.mid, c, -1), a.n);
       a.lo = Math.min(...a.legs.map((l) => l.off - l.w / 2)); a.hi = Math.max(...a.legs.map((l) => l.off + l.w / 2));
       a.cls = a.legs.some((l) => l.cls === 'major') ? 'major' : 'minor';
-      a.corners = [];
+      a.starts = [];
     }
     arms.sort((a, b) => a.angle - b.angle);
     // The corners: between each arm and the next one anticlockwise.
@@ -366,25 +372,33 @@ export function intersections(g, points, widths, o = CORNER) {
       const D = add(add(c, B.n, B.lo), add(c, A.n, A.hi), -1); const x = cross(A.u, B.u);
       const a = cross(D, B.u) / x; const b = cross(D, A.u) / x; // how far out along each arm the corner is
       if (!(a > 0 && a < o.far && b > 0 && b < o.far)) continue;
-      A.corners.push(a); B.corners.push(b);
       const C = add(add(c, A.n, A.hi), A.u, a);
-      const d = o.radius / Math.tan((turn * Math.PI) / 360);
-      const TA = add(C, A.u, d); const O = add(TA, A.n, o.radius);
+      const on = A.cls === 'major' && B.cls === 'major' ? 'major' : 'minor';
+      const half = Math.tan((turn * Math.PI) / 360);
+      const radius = Math.min(o.radius[on], o.reach * half); const d = radius / half; // d: from the corner to where the curve ends
+      const TA = add(C, A.u, d); const O = add(TA, A.n, radius);
+      // The kerb of each arm on this side: an arc about a point `x` out along the arm and `lat` to its side.
+      A.kerbHi = { x: a + d, lat: A.hi + radius, r: radius }; B.kerbLo = { x: b + d, lat: B.lo - radius, r: radius };
+      A.starts.push(a + o.back * d); B.starts.push(b + o.back * d);
       const from = Math.atan2(TA[1] - O[1], TA[0] - O[0]); const sweep = -(Math.PI - (turn * Math.PI) / 180);
       const arc = [];
-      for (let k = 0; k <= 8; k++) { const t = from + (sweep * k) / 8; arc.push([O[0] + o.radius * Math.cos(t), O[1] + o.radius * Math.sin(t)]); }
-      const on = A.cls === 'major' && B.cls === 'major' ? 'major' : 'minor';
+      for (let k = 0; k <= 12; k++) { const t = from + (sweep * k) / 12; arc.push([O[0] + radius * Math.cos(t), O[1] + radius * Math.sin(t)]); }
       pieces.push({ type: 'Feature', properties: { part: 'corner', on }, geometry: { type: 'Polygon', coordinates: [[C, ...arc, C].map(toLonLat)] } });
       pieces.push({ type: 'Feature', properties: { part: 'curb', on }, geometry: { type: 'LineString', coordinates: arc.map(toLonLat) } });
     }
     if (!pieces.length) continue;
     out.push(...pieces);
-    // A crosswalk across each arm just outside its corners, and a stop line before it where traffic arrives.
+    // A crosswalk across each arm in the curve of its corners, and a stop line before it where traffic arrives.
+    const bulge = (k, x) => (k && x < k.x ? k.r - Math.sqrt(Math.max(0, k.r * k.r - (k.x - x) ** 2)) : 0); // how much wider the road is in the curve
     for (const A of arms) {
-      if (!A.corners.length) continue;
-      const s = Math.max(...A.corners) + o.setBack;
+      if (!A.starts.length) continue;
+      const s = Math.max(...A.starts);
       const across = add(c, A.u, s + o.walk / 2);
-      line(add(across, A.n, A.lo), add(across, A.n, A.hi), { part: 'crosswalk', on: A.cls });
+      const lo = A.lo - bulge(A.kerbLo, s + o.walk); const hi = A.hi + bulge(A.kerbHi, s + o.walk); // the kerbs at its outer edge
+      const bars = Math.floor((hi - lo - o.bar) / (2 * o.bar)); // after the first bar: a gap and a bar, this many times
+      if (bars < 1) continue;
+      const first = (lo + hi) / 2 - ((2 * bars + 1) * o.bar) / 2;
+      line(add(across, A.n, first), add(across, A.n, first + (2 * bars + 1) * o.bar), { part: 'crosswalk', on: A.cls });
       const stop = add(c, A.u, s + o.walk + o.stopGap);
       for (const l of A.legs) {
         if (l.flow === 1) continue;
