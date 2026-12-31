@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { controls, graphOf, metres, degree } from '../../scripts/controls.mjs';
+import { controls, graphOf, metres, degree, railCrossings, MID_REACH } from '../../scripts/controls.mjs';
 
 // A hand-made street grid. One degree of latitude is 111,320 m; near the equator so is one of longitude.
 const m = (x, y) => [x / 111320, y / 111320];
 const at = (f) => [Math.round(f.geometry.coordinates[0] * 111320), Math.round(f.geometry.coordinates[1] * 111320)];
-const kinds = (r, k) => r.features.filter((f) => f.properties.kind === k);
+// The signs themselves; the one extra sign for the middle of an all-way stop (mid: 1) has tests of its own below.
+const kinds = (r, k) => r.features.filter((f) => f.properties.kind === k && !f.properties.mid);
+const middles = (r) => r.features.filter((f) => f.properties.mid);
 
 // A plain four-leg intersection at (0,0): node 1 in the middle, legs 100 m long with a point 12 m out on each.
 const cross = () => {
@@ -125,5 +127,59 @@ describe('stop signs: only the leg that stops', () => {
     expect(metres(m(0, 0), m(30, 40))).toBeCloseTo(50, 3);
     const g = graphOf(ways, coords);
     expect([degree(g, 1), degree(g, 11), degree(g, 10)]).toEqual([4, 2, 1]);
+  });
+});
+
+describe('all-way stops: one sign for the middle, to show while the leg signs would pile up', () => {
+  it('four legs worked out 8 m back: one middle sign, at the middle, marked stop / allway / mid', () => {
+    const { coords, ways } = cross();
+    const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
+    expect(middles(r).map(at)).toEqual([[0, 0]]);
+    expect(middles(r)[0].properties).toEqual({ kind: 'stop', allway: 1, mid: 1 });
+    expect(r.counts).toMatchObject({ allWayStops: 1, allWayMiddles: 1, stopSigns: 4 }); // the middle sign is not a fifth stop sign
+  });
+  it('every leg sign of an all-way stop is marked allway, also a mapped one whose own tags do not say so', () => {
+    const { coords, ways } = cross();
+    const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }, { id: 31, kind: 'stop', tags: {} }]);
+    expect(kinds(r, 'stop')).toHaveLength(4);
+    expect(kinds(r, 'stop').every((f) => f.properties.allway === 1)).toBe(true);
+    expect(middles(r)).toHaveLength(1);
+  });
+  it('the middle sign is never further than 15 m from a leg sign: with every sign mapped far back it stands at the nearest one', () => {
+    const { coords, ways } = cross();
+    for (const [id, x, y] of [[11, -30, 0], [21, 25, 0], [31, 0, -40], [41, 0, 35]]) coords[id] = m(x, y);
+    const r = controls(graphOf(ways, coords), [11, 21, 31, 41].map((id) => ({ id, kind: 'stop', tags: { stop: 'all' } })));
+    expect(kinds(r, 'stop')).toHaveLength(4);
+    expect(middles(r).map(at)).toEqual([[25, 0]]);
+    expect(MID_REACH).toBeLessThan(15);
+  });
+  it('a two-way stop has no middle sign, and its signs are not marked allway', () => {
+    const { coords, ways } = cross();
+    const r = controls(graphOf(ways, coords), [31, 41].map((id) => ({ id, kind: 'stop', tags: {} })));
+    expect(middles(r)).toEqual([]);
+    expect(kinds(r, 'stop').some((f) => f.properties.allway)).toBe(false);
+  });
+  it('a divided all-way stop (two halves 20 m apart) is one intersection: one middle sign', () => {
+    const coords = { 1: m(0, 0), 2: m(0, 20), 10: m(-100, 0), 11: m(100, 0), 12: m(-100, 20), 13: m(100, 20), 20: m(0, -100), 21: m(0, 120) };
+    const ways = [{ refs: [10, 1, 11], oneway: 1, name: 'Main St' }, { refs: [13, 2, 12], oneway: 1, name: 'Main St' }, { refs: [20, 1, 2, 21], name: 'Side St' }];
+    const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
+    expect(r.counts.allWayStops).toBe(1);
+    expect(middles(r)).toHaveLength(1);
+    const signs = kinds(r, 'stop').map((f) => f.geometry.coordinates);
+    expect(Math.min(...signs.map((c) => metres(c, middles(r)[0].geometry.coordinates)))).toBeLessThanOrEqual(MID_REACH);
+  });
+});
+
+describe('rail crossings: one crossbuck per crossing', () => {
+  it('a point per track, 5 m apart, and a point per carriageway, 20 m apart, are one crossing at their middle', () => {
+    const r = railCrossings([m(0, 0), m(5, 0), m(0, 20), m(5, 20)]);
+    expect(r).toHaveLength(1);
+    expect(r[0].properties).toEqual({ kind: 'level_crossing', n: 4 });
+    expect(at(r[0])).toEqual([3, 10]);
+  });
+  it('crossings a block apart stay apart; a lone point stays where it is', () => {
+    const r = railCrossings([m(0, 0), m(120, 0), m(124, 0)]);
+    expect(r.map(at).sort((a, b) => a[0] - b[0])).toEqual([[0, 0], [122, 0]]);
+    expect(railCrossings([])).toEqual([]);
   });
 });

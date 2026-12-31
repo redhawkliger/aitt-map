@@ -3,7 +3,9 @@
 //               one per carriageway of a divided road; those are all the same intersection.
 //   stop, yield only on the leg that has to stop, where OpenStreetMap put the sign (the stop line). An all-way stop
 //               gets a sign on every leg. Where the data does not say which leg stops, no sign is drawn and the place
-//               goes on a list: nothing is guessed.
+//               goes on a list: nothing is guessed. An all-way stop also gets one sign for its middle (mid: 1), which
+//               the map shows in place of the leg signs while they are too close together to tell apart.
+//   crossbucks  one per rail crossing: OpenStreetMap has a point per track and per carriageway.
 // Pure sums on a road graph (no files), so they can be tested on a hand-made intersection. scripts/build-controls.mjs
 // feeds them California.
 //
@@ -16,6 +18,8 @@ export const STOP_REACH = 60; // metres from a stop sign to the intersection it 
 export const UNSURE = 10; // metres: a sign with no direction, this close to half way between two intersections, is for neither
 const ALL = new Set(['all', '4way', 'all_way']);
 export const STOP_LINE = 8; // metres back from the middle of an all-way stop, for a leg whose sign is not in the data
+export const MID_REACH = 12; // metres: the one sign for the middle of an all-way stop is never further than this from a leg's sign
+export const SAME_CROSSING = 30; // metres: rail crossing points this close are one crossing
 
 const K = 111320;
 export const metres = (a, b) => Math.hypot((a[0] - b[0]) * K * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * K);
@@ -95,12 +99,13 @@ function junctionFor(g, id, tags, reach) {
  * @param {{id: number, kind: 'traffic_signals'|'stop'|'give_way', tags: object}[]} points  from OpenStreetMap
  * @returns {{features: object[], unknown: object[], counts: object}}
  *   features: GeoJSON points { kind, n (signal points merged), est (1: an all-way leg whose sign place is worked
- *   out, not mapped), allway (1) }.  unknown: places where a stop or yield is mapped on the junction itself with
+ *   out, not mapped), allway (1: at an all-way stop), mid (1: the one sign for the middle of an all-way stop, to
+ *   show in place of its leg signs) }.  unknown: places where a stop or yield is mapped on the junction itself with
  *   nothing to say which leg it is for; not drawn.
  */
 export function controls(g, points) {
   const features = []; const unknown = [];
-  const counts = { signalPoints: 0, signalIntersections: 0, stopSigns: 0, stopSignsWorkedOut: 0, allWayStops: 0, yieldSigns: 0,
+  const counts = { signalPoints: 0, signalIntersections: 0, stopSigns: 0, stopSignsWorkedOut: 0, allWayStops: 0, allWayMiddles: 0, yieldSigns: 0,
     stopUnknownLeg: 0, yieldUnknownLeg: 0, notAtAnIntersection: 0, offRoad: 0 };
   const point = (c, properties) => features.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [+c[0].toFixed(7), +c[1].toFixed(7)] } });
 
@@ -134,7 +139,7 @@ export function controls(g, points) {
   }
 
   // --- Stop and yield signs: the leg they are on. ---
-  const signed = new Map(); // sign point id -> its kind, for signs that are on a leg
+  const signed = new Map(); // sign point id -> { kind, junction, feature }, for signs that are on a leg
   const allWay = new Set(); // junction ids where every leg stops
   const served = new Set(); // junctions that have at least one sign on a leg
   const atJunction = [];
@@ -148,8 +153,9 @@ export function controls(g, points) {
     if (!j) { counts.notAtAnIntersection++; continue; }
     if (s.kind === 'stop' && ALL.has(s.tags.stop)) allWay.add(j.id);
     if (j.unsure) { atJunction.push(s); continue; } // half way between two crossings, no direction: it doesn't say which
-    served.add(j.id); signed.set(s.id, s.kind);
+    served.add(j.id);
     point(g.coord(s.id), { kind: s.kind, ...(ALL.has(s.tags.stop) ? { allway: 1 } : {}) });
+    signed.set(s.id, { kind: s.kind, junction: j.id, feature: features.at(-1) });
     counts[s.kind === 'stop' ? 'stopSigns' : 'yieldSigns']++;
   }
   // A sign mapped on the junction itself. If the legs there carry their own signs, those say it all. Otherwise the
@@ -164,9 +170,15 @@ export function controls(g, points) {
   // All-way stops: a sign on every leg traffic arrives on. A leg that has its sign in the data keeps it; for the
   // others the place is worked out, a stop-line's distance back from the middle.
   const done = new Set(); // the halves of a divided all-way stop are one intersection
+  const part = new Map(); // junction id -> its intersection: { nodes: junction ids, signs: where its leg signs are }
+  const join = (a, b) => { // the junctions a and b are one intersection
+    const x = part.get(a); const y = part.get(b);
+    if (!y) { x.nodes.push(b); part.set(b, x); } else if (x !== y) { for (const n of y.nodes) { x.nodes.push(n); part.set(n, x); } x.signs.push(...y.signs); }
+  };
   for (const j of allWay) {
     if (!done.has(j)) counts.allWayStops++;
     done.add(j);
+    if (!part.has(j)) part.set(j, { nodes: [j], signs: [] });
     const legs = [];
     for (const { way, pos } of g.waysAt(j)) for (const dir of [1, -1]) {
       const w = g.way(way);
@@ -179,8 +191,8 @@ export function controls(g, points) {
       let length = Infinity; // to the next junction; a leg that runs on past STOP_REACH is simply long
       walk(g, j, way, pos, dir, STOP_REACH, (n, dist) => {
         if (dist > drawn) { drawn = dist; line.push(g.coord(n)); }
-        if (signed.get(n) === 'stop') { has = true; return true; }
-        if (crossing(g, n)) { length = dist; inside = sameIntersection(g, j, n); if (inside && !done.has(n)) { done.add(n); allWay.add(n); } return true; }
+        if (signed.get(n)?.kind === 'stop') { has = true; return true; }
+        if (crossing(g, n)) { length = dist; inside = sameIntersection(g, j, n); if (inside) { join(j, n); if (!done.has(n)) { done.add(n); allWay.add(n); } } return true; }
         return false;
       });
       legs.push({ has, inside, length, line });
@@ -195,10 +207,51 @@ export function controls(g, points) {
         left -= d; spot = leg.line[i];
       }
       point(spot, { kind: 'stop', allway: 1, est: 1 });
+      part.get(j).signs.push(spot);
       counts.stopSigns++; counts.stopSignsWorkedOut++;
     }
   }
+  // Every sign of an all-way stop says so, and the intersection gets one more sign for its middle. The map shows that
+  // one while the leg signs, a few metres apart, would pile up, and the leg signs once there is room. It stands at the
+  // middle when a leg's sign is within MID_REACH of it; else (a wide intersection, signs set far back) where the
+  // nearest leg's sign is, so it is never drawn where no leg stops.
+  for (const s of signed.values()) {
+    if (s.kind !== 'stop' || !part.has(s.junction)) continue;
+    s.feature.properties.allway = 1;
+    part.get(s.junction).signs.push(s.feature.geometry.coordinates);
+  }
+  for (const p of new Set(part.values())) {
+    if (!p.signs.length) continue;
+    const mid = [0, 1].map((k) => p.nodes.reduce((s, n) => s + g.coord(n)[k], 0) / p.nodes.length);
+    const near = p.signs.reduce((a, b) => (metres(mid, b) < metres(mid, a) ? b : a));
+    point(metres(mid, near) <= MID_REACH ? mid : near, { kind: 'stop', allway: 1, mid: 1 });
+    counts.allWayMiddles++;
+  }
   return { features, unknown, counts };
+}
+
+/**
+ * Rail crossings: points within `reach` metres of each other are one crossing (a point per track, or per carriageway
+ * of a divided road, in OpenStreetMap), drawn once, at their middle.
+ * @param {[number, number][]} places  [lon, lat] of every railway=level_crossing point
+ * @returns {object[]}  GeoJSON points { kind: 'level_crossing', n (points merged) }
+ */
+export function railCrossings(places, reach = SAME_CROSSING) {
+  const group = places.map((_, i) => i);
+  const top = (i) => { while (group[i] !== i) { group[i] = group[group[i]]; i = group[i]; } return i; };
+  const cell = (c) => [Math.floor((c[1] * K) / reach), Math.floor((c[0] * K * Math.cos((c[1] * Math.PI) / 180)) / reach)];
+  const grid = new Map();
+  places.forEach((c, i) => { const k = cell(c).join(); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  places.forEach((c, i) => {
+    const [y, x] = cell(c);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const j of grid.get(`${y + dy},${x + dx}`) ?? []) {
+      if (j > i && metres(c, places[j]) <= reach) group[top(i)] = top(j);
+    }
+  });
+  const sets = new Map();
+  places.forEach((_, i) => { const t = top(i); if (!sets.has(t)) sets.set(t, []); sets.get(t).push(i); });
+  return [...sets.values()].map((members) => ({ type: 'Feature', properties: { kind: 'level_crossing', n: members.length },
+    geometry: { type: 'Point', coordinates: [0, 1].map((k) => +(members.reduce((s, i) => s + places[i][k], 0) / members.length).toFixed(7)) } }));
 }
 
 /** A graph from plain ways, for tests and small areas: ways = [{refs, oneway, minor, name}], coords = {id: [lon, lat]}. */

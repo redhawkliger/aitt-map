@@ -31,8 +31,9 @@ layers:
   # Points at intersections and mid-block.
   - id: control
     features:
-      # Signals (one per intersection), stop and yield signs (only on the leg that has one): not straight from
-      # OpenStreetMap, which has a signal point per approach. scripts/controls.mjs has the rules.
+      # Signals (one per intersection), stop and yield signs (only on the leg that has one) and rail crossings (one
+      # each): not straight from OpenStreetMap, which has a signal point per approach and a crossing point per track.
+      # scripts/controls.mjs has the rules.
       - source: controls
         geometry: point
         min_zoom: 14
@@ -51,12 +52,16 @@ layers:
           - key: est
             tag_value: est
             type: integer
+          # 1: the one sign for the middle of an all-way stop, shown while its leg signs are too close to tell apart
+          - key: mid
+            tag_value: mid
+            type: integer
       - source: osm
         geometry: point
         min_zoom: 14
         include_when:
           highway: [crossing, mini_roundabout]
-          railway: [level_crossing, crossing]
+          railway: [crossing]
         attributes:
           - key: kind
             coalesce: ['${ feature.tags.highway }', '${ feature.tags.railway }']

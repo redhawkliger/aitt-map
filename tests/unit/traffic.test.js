@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { buildStyle, MAP_SLOTS, VARIANTS } from '../../src/style/build.js';
 import { readFileSync } from 'node:fs';
-import { trafficLayer, TRAFFIC_ICONS } from '../../src/layers/traffic.js';
+import { trafficLayer, TRAFFIC_ICONS, ICONS_FROM, LEGS_FROM } from '../../src/layers/traffic.js';
+import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
 
 function fakeTokens() {
   const t = {}; let i = 1;
@@ -44,10 +45,43 @@ describe('traffic-control layer', () => {
     expect(t.group).toBe('data');
     expect(t.name).toBe('Road details');
   });
-  it('control icons only appear from zoom 15, lane labels from 16, so city views stay clean', () => {
+  it('icons and lane labels only appear from zoom 16, so corridor and city views stay quiet', () => {
     const t = trafficLayer(tokens, 'night', URL_);
-    expect(t.layers.find((l) => l.id === 'traffic-control').minzoom).toBeGreaterThanOrEqual(15);
-    expect(t.layers.find((l) => l.id === 'traffic-lanes-label').minzoom).toBeGreaterThanOrEqual(16);
+    expect(ICONS_FROM).toBe(16);
+    for (const id of ['traffic-control', 'traffic-rail', 'traffic-bus', 'traffic-lanes-label']) expect(t.layers.find((l) => l.id === id).minzoom, id).toBeGreaterThanOrEqual(16);
+  });
+  const control = () => trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-control');
+  const shown = (zoom, properties) => featureFilter(control().filter, 'layers[0].filter').filter({ zoom }, { type: 1, properties });
+  it('an all-way stop is one sign at its middle below zoom 17, and a sign on each leg from zoom 17', () => {
+    expect(LEGS_FROM).toBe(17);
+    const middle = { kind: 'stop', allway: 1, mid: 1 }, leg = { kind: 'stop', allway: 1, est: 1 };
+    expect([shown(16, middle), shown(16, leg)]).toEqual([true, false]);
+    expect([shown(17, middle), shown(17, leg)]).toEqual([false, true]);
+    expect([shown(19, middle), shown(19, leg)]).toEqual([false, true]);
+  });
+  it('a signal, a yield sign and the sign of a one-street stop show at every zoom the layer has', () => {
+    for (const zoom of [16, 17, 19]) for (const kind of ['traffic_signals', 'stop', 'give_way']) expect(shown(zoom, { kind }), `${kind} at ${zoom}`).toBe(true);
+  });
+  it('icons keep clear of each other below zoom 17; from 17 every leg has its sign even where they touch', () => {
+    expect(control().layout['icon-allow-overlap']).toEqual(['step', ['zoom'], false, 17, true]);
+    expect(JSON.stringify(control().layout['symbol-sort-key'])).toContain('"traffic_signals",0'); // a signal is placed first
+  });
+  it('a rail crossing is a layer of its own that never overlaps: it comes before the signals, so it gives way to them', () => {
+    const t = trafficLayer(tokens, 'night', URL_);
+    const ids = t.layers.map((l) => l.id);
+    const rail = t.layers.find((l) => l.id === 'traffic-rail');
+    expect(JSON.stringify(rail.filter)).toContain('level_crossing');
+    expect(JSON.stringify(control().filter)).not.toContain('level_crossing');
+    expect(rail.layout['icon-allow-overlap']).toBeUndefined();
+    expect(ids.indexOf('traffic-rail')).toBeLessThan(ids.indexOf('traffic-bus'));
+    expect(ids.indexOf('traffic-bus')).toBeLessThan(ids.indexOf('traffic-control'));
+  });
+  it('each icon has a small picture for below zoom 17 and a large one from it, never one picture shrunk', () => {
+    const image = JSON.stringify(control().layout['icon-image']);
+    expect(image).toContain('"-s-night"');
+    expect(image).toContain('"-night"');
+    const size = control().layout['icon-size'];
+    expect(Math.min(...size.slice(3).filter((_, i) => i % 2 === 1))).toBeGreaterThanOrEqual(1);
   });
 });
 

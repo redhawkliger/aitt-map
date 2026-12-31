@@ -1,11 +1,11 @@
 // Work out traffic controls for the map from OpenStreetMap (the rules are in scripts/controls.mjs):
 //   node --max-old-space-size=6144 scripts/build-controls.mjs [path/to/california-latest.osm.pbf]
 // Writes data/controls/controls.geojson (what the map draws: one signal per intersection, stop and yield signs on the
-// legs that have them), report.json (counts) and unknown.csv (places where the data does not say which leg stops; not
+// legs that have them, one crossbuck per rail crossing), report.json (counts) and unknown.csv (places where the data does not say which leg stops; not
 // drawn). scripts/get-traffic.mjs runs this and then cuts the tiles. About two minutes for California.
 import { mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { readOsm } from './osm-pbf.mjs';
-import { controls } from './controls.mjs';
+import { controls, railCrossings } from './controls.mjs';
 
 const osm = process.argv[2] ?? 'data/california-latest.osm.pbf';
 const OUT = 'data/controls';
@@ -17,7 +17,7 @@ const t0 = Date.now();
 const say = (text) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} s  ${text}`);
 
 // 1. The sign and signal points, and every road with the ids of its points.
-const points = [];
+const points = []; const rail = []; // rail: [lon, lat] of every rail crossing point, on a road of any kind
 let refs = new Float64Array(40e6); let n = 0;
 const start = [0]; const oneway = []; const minor = []; const names = [];
 readOsm(osm, {
@@ -25,6 +25,7 @@ readOsm(osm, {
     for (let i = 0; i < ids.length; i++) {
       const tags = tagsOf(i);
       if (tags && KINDS.has(tags.highway)) points.push({ id: ids[i], kind: tags.highway, tags });
+      if (tags?.railway === 'level_crossing') rail.push([lons[i], lats[i]]);
     }
   },
   onWay(id, r, tags) {
@@ -75,6 +76,9 @@ const graph = {
   coord(id) { const p = first(id); if (p >= n || sortedId[p] !== id) return undefined; const at = sortedAt[p]; return lat[at] === NONE ? undefined : [lon[at] / 1e7, lat[at] / 1e7]; },
 };
 const { features, unknown, counts } = controls(graph, points);
+const crossbucks = railCrossings(rail);
+features.push(...crossbucks);
+counts.railCrossingPoints = rail.length; counts.railCrossings = crossbucks.length;
 say('controls worked out');
 
 mkdirSync(OUT, { recursive: true });
