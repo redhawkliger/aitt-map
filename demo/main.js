@@ -60,6 +60,7 @@ const map = await createMap({
   basemapUrl: BASEMAP,
   style: () => styleFor(),
   hash: true,
+  smooth: true, // slanted edges of water, buildings and parks are smooth, also in a turned or tilted view
   ...(center ? { center } : {}), ...(zoom !== undefined ? { zoom } : {}),
 });
 window.__map = map;
