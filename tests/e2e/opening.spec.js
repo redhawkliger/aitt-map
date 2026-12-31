@@ -57,7 +57,7 @@ for (const address of ['/demo/#13/34.05/-118.25', '/demo/#13//-118', '/demo/?cen
   });
 }
 
-for (const theme of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+for (const theme of ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets']) {
   test(`the picture is what the live map draws: ${theme} (if not: npm run opening)`, async ({ page }) => {
     await page.addInitScript(() => { let o; Object.defineProperty(window, '__opening', { get: () => o && { done() {} }, set: (v) => { o = v; window.__real = v; } }); });
     await page.goto(`${PREVIEW}/demo/?theme=${theme}`);

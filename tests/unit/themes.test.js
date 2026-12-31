@@ -11,9 +11,9 @@ const others = THEMES.filter((t) => t.id !== 'day');
 const fileOf = (id) => JSON.parse(readFileSync(new URL(`../../src/themes/${id}.json`, import.meta.url), 'utf8'));
 
 describe('map themes (docs/themes-prd.md)', () => {
-  it('Day comes first and the four other themes follow; Pop is gone', () => {
-    expect(THEMES.map((t) => t.name)).toEqual(['Day', 'Grayscale', 'Planning', 'Newspaper', 'Topo']);
-    expect(readdirSync(new URL('../../src/themes/', import.meta.url)).filter((f) => f.endsWith('.json')).sort()).toEqual(['grayscale.json', 'newspaper.json', 'planning.json', 'topo.json']);
+  it('Day comes first, the four other themes follow, then Streets; Pop is gone', () => {
+    expect(THEMES.map((t) => t.name)).toEqual(['Day', 'Grayscale', 'Planning', 'Newspaper', 'Topo', 'Streets']);
+    expect(readdirSync(new URL('../../src/themes/', import.meta.url)).filter((f) => f.endsWith('.json')).sort()).toEqual(['grayscale.json', 'newspaper.json', 'planning.json', 'streets.json', 'topo.json']);
     expect(useTheme('pop', () => {}).id).toBe('day');
   });
   it('test 1: Day from the theme builder is today\'s Day style, exactly', () => {
@@ -135,6 +135,37 @@ describe('map themes (docs/themes-prd.md)', () => {
     const bare = themeStyle('topo', OPTS);
     expect(bare.sources.contours).toBeUndefined();
     expect(bare.layers.some((l) => l.source === 'contours' || l.type === 'hillshade')).toBe(false);
+  });
+  it('Streets: a copy of Day with tinted main roads and side streets at their real width close up; Day is not touched', () => {
+    const t = THEMES.find((x) => x.id === 'streets');
+    const dayFile = JSON.parse(readFileSync(new URL('../../src/skins/day.json', import.meta.url), 'utf8'));
+    expect(THEMES[0]).toEqual({ ...dayFile, bestFor: 'Everyday professional work' });
+    // Day's colours, but for the main-road tint and the three colours rule 10 does not allow outside Day
+    const changed = Object.keys(dayFile.colors).filter((k) => t.colors[k] !== dayFile.colors[k]).sort();
+    expect(changed).toEqual(['label-water', 'poi-blue', 'road-highway', 'road-major', 'water-label']);
+    const s = themeStyle('streets', OPTS);
+    const d = themeStyle('day', OPTS);
+    const L = (id, style = s) => style.layers.find((l) => l.id === id);
+    const at = (expr, zoom) => expr[expr.indexOf(zoom) + 1];
+    expect(s.layers.map((l) => l.id)).toEqual(d.layers.map((l) => l.id));
+    // main roads: a soft tint, plainly not the land colour, and not a loud one
+    expect(L('roads_major').paint['line-color']).toBe('#EAE3D6');
+    expect(L('roads_bridges_major').paint['line-color']).toBe('#EAE3D6');
+    expect(chroma('#EAE3D6')).toBeLessThanOrEqual(32);
+    expect(JSON.stringify(L('roads_minor').paint['line-color'])).not.toMatch(/#(?!FFFFFF)[0-9A-F]{6}/i);
+    // widths: as Day up to zoom 15, real widths from 16 (a side street about 10 m, a main road carriageway about 13 m)
+    for (const id of ['roads_minor', 'roads_major']) for (const z of [12, 15]) expect(at(L(id).paint['line-width'], z), `${id} at ${z}`).toBe(at(L(id, d).paint['line-width'], z));
+    expect(at(L('roads_minor').paint['line-width'], 17)).toBe(20);
+    expect(at(L('roads_major').paint['line-width'], 17)).toBe(26);
+    expect(at(L('roads_major').paint['line-width'], 17)).toBeGreaterThan(at(L('roads_minor').paint['line-width'], 17));
+    // the edge follows the road: same width curve on the edge layers, bridges too
+    for (const [fill, edges] of [['roads_minor', ['roads_minor_casing', 'roads_bridges_minor_casing']], ['roads_major', ['roads_major_casing_late', 'roads_bridges_major_casing']]]) {
+      for (const e of edges) for (const z of [15, 16, 17, 18, 20]) expect(at(L(e).paint['line-gap-width'], z), `${e} at ${z}`).toBe(at(L(fill).paint['line-width'], z));
+    }
+    // alleys, ramps and freeways keep Day's widths
+    for (const id of ['roads_minor_service', 'roads_link', 'roads_highway']) expect(L(id).paint['line-width']).toEqual(L(id, d).paint['line-width']);
+    expect(checkTheme({ ...t, look: { roads: { widthAt: { minor: [[17, 20], [16, 10]] } } } }).join(' ')).toContain('rising zooms');
+    expect(checkTheme({ ...t, look: { roads: { widthAt: { street: [[16, 10]] } } } }).join(' ')).toContain('not a road class');
   });
   it('a broken theme file is caught in plain words', () => {
     const bad = { ...THEMES[3], look: { rivers: 'blue', patterns: [{ on: 'sky', kind: 'zigzag', ink: 'black', minzoom: 3 }], roads: { edge: { motorway: '#000000' } } } };

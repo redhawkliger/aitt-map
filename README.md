@@ -265,6 +265,8 @@ A skin is one JSON file: every colour of the map and a few effects. Three ways t
 ## Themes
 
 Five base maps on the same tiles: **Day** (the default, unchanged), **Grayscale**, **Planning**, **Newspaper** and **Topo**.
+A sixth, **Streets**, is Day's colours with streets drawn for close work (tinted main roads, side streets at their real
+width from zoom 16); it is kept apart from Day so that Day does not change.
 The base stays quiet under data: no saturated hues in any base map but Day's.
 Each is one file in `src/themes/` (Day is `src/skins/day.json`). A theme holds every colour, its label fonts, its own data
 colours (`measure` is the accent for dots and lines, `ramp-1` to `ramp-6` the six steps), a "best for" tag, and a small

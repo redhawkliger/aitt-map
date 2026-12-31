@@ -11,7 +11,7 @@ const open = async (page, query) => {
   await map.waitForIdle();
   return map;
 };
-const THEMES = ['day', 'grayscale', 'planning', 'newspaper', 'topo'];
+const THEMES = ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets'];
 
 for (const theme of THEMES) {
   test(`${theme}: roads, water, buildings, street names, town names and highway shields are drawn`, async ({ page }) => {

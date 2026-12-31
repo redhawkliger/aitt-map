@@ -33,8 +33,9 @@ const abs = (u) => new URL(u, location.href).href;
 const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.get('terrain'), import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env) : null;
 // Themes: whole base-map looks on the same tiles (src/themes/). Day is the default; ?theme=<id> opens another, and
 // the picker at the bottom right switches without a reload. A theme with contour lines or hill shading (Topo) reads
-// the ground heights even without ?terrain=1.
-let theme = useTheme(q.get('theme') ?? 'day');
+// the ground heights even without ?terrain=1. A review server can open on another theme (VITE_DEFAULT_THEME); the
+// published demo sets nothing, so it opens on Day.
+let theme = useTheme(q.get('theme') ?? import.meta.env.VITE_DEFAULT_THEME ?? 'day');
 window.__theme = theme.id;
 window.__shieldStats = shieldStats; // how many route shields were drawn, and how long it took
 const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);

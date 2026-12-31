@@ -12,7 +12,8 @@
  *     "buildingsFrom": 15,                                   buildings only from this zoom
  *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
  *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "edgeFrom": {class: zoom},
- *                "far": {class: {"color", "until"}} },        class: highway | major | link | minor | other
+ *                "far": {class: {"color", "until"}},          class: highway | major | link | minor | other
+ *                "widthAt": {class: [[16, 11], [17, 22]]} },  from the first zoom listed, the road is this many px wide
  *     "patterns": [{ "on": "water|park|buildings|built", "kind": "hatch|rule45|dots", "ink": "#1A1A1A", "minzoom": 11, "until": 15 }],
  *     "outline": { "water": { "color", "width" } },          a shoreline
  *     "labels": { "placeCaps": true, "haloWidth": 2 },
@@ -29,9 +30,13 @@ import grayscale from '../themes/grayscale.json' with { type: 'json' };
 import planning from '../themes/planning.json' with { type: 'json' };
 import newspaper from '../themes/newspaper.json' with { type: 'json' };
 import topo from '../themes/topo.json' with { type: 'json' };
+import streets from '../themes/streets.json' with { type: 'json' };
 
-/** Day first (the default), then the four other base maps. The Day file itself is not changed: the tag is added here. */
-export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo];
+/**
+ * Day first (the default), then the four other base maps. The Day file itself is not changed: the tag is added here.
+ * Streets comes last: Day's colours with streets drawn for close work, kept apart so that Day stays as it is.
+ */
+export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo, streets];
 export const ROAD_CLASSES = ['highway', 'major', 'link', 'minor', 'other'];
 /** The accent colour must stand out this much from the theme's land, water and main roads. */
 export const MIN_DATA_CONTRAST = 3;
@@ -60,11 +65,15 @@ export function checkTheme(theme) {
   const colour = (v, what) => { if (v !== undefined && !HEX.test(v)) problems.push(`${what} must look like #1A2B3C`); };
   colour(look.built, 'look.built');
   const roads = look.roads ?? {};
-  for (const part of ['edge', 'edgeWidth', 'width', 'far', 'edgeFrom']) for (const k of Object.keys(roads[part] ?? {})) {
+  for (const part of ['edge', 'edgeWidth', 'width', 'far', 'edgeFrom', 'widthAt']) for (const k of Object.keys(roads[part] ?? {})) {
     if (!ROAD_CLASSES.includes(k)) problems.push(`look.roads.${part}: "${k}" is not a road class`);
   }
   for (const [k, v] of Object.entries(roads.edge ?? {})) colour(v, `look.roads.edge.${k}`);
   for (const [k, v] of Object.entries(roads.far ?? {})) colour(v?.color, `look.roads.far.${k}.color`);
+  for (const [k, v] of Object.entries(roads.widthAt ?? {})) {
+    const ok = Array.isArray(v) && v.length > 0 && v.every((p, i) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && n >= 0) && (i === 0 || p[0] > v[i - 1][0]));
+    if (!ok) problems.push(`look.roads.widthAt.${k} must be [[zoom, px], ...] with rising zooms`);
+  }
   for (const p of look.patterns ?? []) {
     if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park, buildings or built`);
     if (!PATTERN_KINDS.includes(p.kind)) problems.push(`pattern kind "${p.kind}" is not one of ${PATTERN_KINDS.join(', ')}`);
@@ -100,6 +109,13 @@ function scale(expr, k) {
   if (Array.isArray(expr) && expr[0] === 'interpolate') return [...expr.slice(0, 3), ...expr.slice(3).map((v, i) => (i % 2 === 1 && typeof v === 'number' ? v * k : v))];
   return expr;
 }
+/** From the first zoom listed the width follows the given stops; below it the curve is as it was. */
+function widthFrom(expr, stops) {
+  if (!stops || !Array.isArray(expr) || expr[0] !== 'interpolate') return expr;
+  const kept = [];
+  for (let i = 3; i + 1 < expr.length; i += 2) if (expr[i] < stops[0][0]) kept.push(expr[i], expr[i + 1]);
+  return [...expr.slice(0, 3), ...kept, ...stops.flat()];
+}
 const deep = (v, f) => (Array.isArray(v) ? v.map((x) => deep(x, f)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, f)])) : f(v));
 
 function restyleRoad(l, roads) {
@@ -112,11 +128,11 @@ function restyleRoad(l, roads) {
   if (casing) {
     if (roads.edge?.[cls]) paint['line-color'] = roads.edge[cls];
     paint['line-width'] = scale(paint['line-width'], roads.edgeWidth?.[cls]);
-    paint['line-gap-width'] = scale(paint['line-gap-width'], roads.width?.[cls]);
+    paint['line-gap-width'] = scale(widthFrom(paint['line-gap-width'], roads.widthAt?.[cls]), roads.width?.[cls]);
     // By opacity, not minzoom: a style swap does not undo a layer's minzoom (see buildingsFrom).
     if (roads.edgeFrom?.[cls]) paint['line-opacity'] = ['step', ['zoom'], 0, roads.edgeFrom[cls], 1];
   } else {
-    paint['line-width'] = scale(paint['line-width'], roads.width?.[cls]);
+    paint['line-width'] = scale(widthFrom(paint['line-width'], roads.widthAt?.[cls]), roads.width?.[cls]);
     const far = roads.far?.[cls];
     // Zoomed out, before the edges are drawn, a paper-coloured road would vanish: it is one ink line until then.
     if (far && !/tunnels|bridges/.test(l.id)) paint['line-color'] = ['step', ['zoom'], far.color, far.until, paint['line-color']];

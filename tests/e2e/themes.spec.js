@@ -1,19 +1,19 @@
 import { test, expect } from '@playwright/test';
 
-// Map themes (docs/themes-prd.md, test 7): the picker lists five themes with their tags, and each one draws.
+// Map themes (docs/themes-prd.md, test 7): the picker lists the five themes and Streets with their tags, and each one draws.
 const PAGE = '/demo/?basemap=/data/us/pieces.json&photon=off#12.5/37.7936/-122.4012';
 const ready = (page) => page.waitForFunction(() => window.__mapIdle === true, null, { timeout: 90_000 });
 const ACCENT = { grayscale: '#d32f2f', planning: '#c62828', newspaper: '#c62828', topo: '#4a0f78' };
 const TAGS = { Day: 'Everyday professional work', Grayscale: 'Crash and data analysis', Planning: 'Plans, reports, presentations',
-  Newspaper: 'Print, posters, storytelling', Topo: 'Terrain, trails, the outdoors' };
+  Newspaper: 'Print, posters, storytelling', Topo: 'Terrain, trails, the outdoors', Streets: 'Street-level work: corridors and intersections' };
 
-test('the picker lists five themes (no Pop) with a "best for" tag, and Day is the default', async ({ page }) => {
+test('the picker lists five themes and Streets (no Pop) with a "best for" tag, and Day is the default', async ({ page }) => {
   await page.goto(PAGE);
   await ready(page);
   expect(await page.evaluate(() => window.__map.getStyle().name)).toBe('aitt-day');
   await page.getByRole('button', { name: /Theme: Day/ }).click();
   const items = page.getByRole('radiogroup', { name: 'Map theme' }).getByRole('radio');
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(6);
   await expect(page.locator('[data-theme="pop"]')).toHaveCount(0);
   for (const [name, tag] of Object.entries(TAGS)) await expect(items.filter({ hasText: name }).first()).toContainText(`Best for: ${tag}`);
   await expect(items.filter({ hasText: 'Day' }).first()).toHaveAttribute('aria-checked', 'true');
@@ -27,7 +27,7 @@ test('picking each theme draws it without errors, keeps the data layers, and Day
   await page.goto(PAGE.replace('#', '&sample=1#'));
   await ready(page);
   const dayLayers = await page.evaluate(() => JSON.stringify(window.__map.getStyle().layers.filter((l) => l.source === 'basemap')));
-  for (const [id, sign] of [['grayscale', 'landuse_built'], ['planning', 'landuse_built'], ['newspaper', 'water_pattern'], ['topo', 'contours_index'], ['day', 'water']]) {
+  for (const [id, sign] of [['grayscale', 'landuse_built'], ['planning', 'landuse_built'], ['newspaper', 'water_pattern'], ['topo', 'contours_index'], ['streets', 'roads_major'], ['day', 'water']]) {
     await page.getByRole('button', { name: /^Theme:/ }).click();
     await page.locator(`[data-theme="${id}"]`).click();
     await page.waitForFunction((want) => window.__theme === want && window.__map.getStyle().name === `aitt-${want}`, id);
@@ -56,12 +56,12 @@ test('?theme= opens a theme directly; an unknown name shows Day', async ({ page 
 });
 
 // Every style at the three places of the speed test: it draws, on its own style, with no errors.
-test('all five styles draw at city, region and US zoom without errors', async ({ page }) => {
+test('all six styles draw at city, region and US zoom without errors', async ({ page }) => {
   test.setTimeout(480_000);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || /could not be loaded|No contour lines/i.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets']) {
     for (const [place, hash, least] of [['city', '15/37.7936/-122.4012', 300], ['region', '9/37.8/-122.2', 300], ['US', '4/39.5/-98.35', 30]]) {
       await page.goto('about:blank');
       await page.goto(`/demo/?basemap=/data/us/pieces.json&photon=off&theme=${id}#${hash}`);
@@ -145,7 +145,7 @@ test('route shields keep clear of crash dots on every theme, and move to a clear
   });
   const add = (shieldsAvoid) => page.evaluate((shieldsAvoid) => window.__data.add({ id: 't', name: 'Test crashes', shieldsAvoid, radius: { by: 'severity', range: [1, 5], px: [4, 9] },
     data: { type: 'FeatureCollection', features: window.__dots.map((p, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { severity: 1 + (i % 5) } })) } }), shieldsAvoid);
-  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets']) {
     await page.goto('about:blank');
     await page.goto(SAN_JOSE.replace('#', `&theme=${id}#`));
     await ready(page);

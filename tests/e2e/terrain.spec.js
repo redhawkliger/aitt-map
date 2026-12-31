@@ -100,7 +100,7 @@ test('open ocean, outside the terrain pieces, is flat and gives no errors', asyn
 
 test('no link turns 3D on: the old 3D options do nothing, on every theme', async ({ page }) => {
   test.setTimeout(240_000);
-  for (const theme of ['day', 'grayscale', 'planning', 'newspaper', 'topo']) {
+  for (const theme of ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets']) {
     // San Francisco, Financial District, tilted: where 3D buildings, 3D ground and the sky used to show.
     await open(page, url([-122.4010, 37.7925], 16.2, `&theme=${theme}&terrain=1&relief=3d&globe=1&buildings=3d&exaggeration=3&pitch=60`));
     const got = await page.evaluate(() => {
