@@ -4,6 +4,9 @@ import { FONTS, VARIANTS } from '../style/build.js';
  * Road details (the traffic-control layer): what generic basemaps leave out and a traffic engineer looks for first. Built from
  * OpenStreetMap by schema/traffic.yml into data/traffic.pmtiles (layers: control, streets, transit).
  *
+ * Controls are drawn the way an engineer reads them: one signal per intersection, at its middle, and a stop or yield
+ * sign only on the leg that has to stop (scripts/controls.mjs works that out when the file is built).
+ *
  * Icons are drawn on a canvas from the map tokens (no sprite sheet), so each style variant gets its own colours.
  * Their names are tc-<kind>-<variant>; installTrafficIcons adds all of them, again after each style swap.
  */
@@ -21,18 +24,22 @@ export const TRAFFIC_ICONS = {
       });
     },
   },
+  // The stop sign (MUTCD R1-1): a red octagon with a white border and the word STOP. Not a white bar: a red shape
+  // with a white bar is DO NOT ENTER (R5-1).
   stop: {
     slots: ['tc-stop', 'tc-white'],
     draw(g, s, c) {
-      const r = s * 0.46, cx = s / 2;
-      g.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = Math.PI / 8 + (i * Math.PI) / 4;
-        g.lineTo(cx + r * Math.cos(a), cx + r * Math.sin(a));
-      }
-      g.closePath(); g.fillStyle = c['tc-stop']; g.fill();
-      g.lineWidth = s * 0.07; g.strokeStyle = c['tc-white']; g.stroke();
-      g.fillStyle = c['tc-white']; g.fillRect(s * 0.26, s * 0.44, s * 0.48, s * 0.12);
+      const cx = s / 2;
+      const octagon = (r) => {
+        g.beginPath();
+        for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * Math.PI) / 4; g.lineTo(cx + r * Math.cos(a), cx + r * Math.sin(a)); }
+        g.closePath();
+      };
+      octagon(s * 0.49); g.fillStyle = c['tc-white']; g.fill(); // the sign's white edge
+      octagon(s * 0.43); g.fillStyle = c['tc-stop']; g.fill();
+      g.fillStyle = c['tc-white']; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `700 ${Math.round(s * 0.3)}px "Overpass", "Arial Narrow", Arial, sans-serif`;
+      g.fillText('STOP', cx, cx + s * 0.02, s * 0.7);
     },
   },
   give_way: {
