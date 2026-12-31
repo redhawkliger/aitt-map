@@ -2,11 +2,12 @@
  "id": "streets",
  "name": "Streets",
  "bestFor": "Street-level work: corridors and intersections",
- "about": "Day's colours on a quieter base, with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, footpaths and bike paths as thin quiet lines, alleys only close up, pale water, and names written as street signs write them.",
+ "about": "Day's colours on a quieter base, with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, footpaths and bike paths as thin quiet lines, alleys and footpaths only close up, pale water, and names written as street signs write them.",
  "dark": false,
  "effects": {},
  "look": {
   "buildingEdgeFrom": 16,
+  "buildingsSolid": true,
   "boundariesUntil": 15,
   "roads": {
    "widthAt": {
@@ -57,7 +58,7 @@
    },
    "round": true,
    "edgeBlur": 0.4,
-   "alleysFrom": 16,
+   "alleysFrom": 17,
    "paths": {
     "color": "#B4BBC3",
     "width": 1,
@@ -65,17 +66,11 @@
      3,
      3
     ],
-    "from": 16,
+    "from": 17,
     "hide": [
      "sidewalk",
      "crossing"
-    ],
-    "late": {
-     "kinds": [
-      "footway"
-     ],
-     "from": 17
-    }
+    ]
    }
   },
   "labels": {
@@ -86,6 +81,7 @@
    },
    "pathNamesBeside": -0.9,
    "waterwayRibbon": 2.5,
+   "waterwayOffRoads": true,
    "upright": true
   },
   "details": {
@@ -121,7 +117,7 @@
   "sand": "#EFEAD9",
   "school": "#ECE9F1",
   "hospital": "#F3E6E8",
-  "industrial": "#E8E9EC",
+  "industrial": "#EEEFF2",
   "pedestrian": "#F0F1F3",
   "aerodrome": "#E6E8EC",
   "runway": "#D3D8DD",

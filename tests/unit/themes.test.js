@@ -153,10 +153,14 @@ describe('map themes (docs/themes-prd.md)', () => {
     expect(rgb(water)[2]).toBeGreaterThan(rgb(water)[0] + 15);
     expect(Math.abs(lum(water) - lum(t.colors.earth))).toBeLessThan(30);
     expect(L('water_river').paint['line-color']).toBe(water);
-    // buildings: as drawn (half see-through on the land) they are a clear step darker than the land, and still pale
+    // buildings: the colour they had half see-through on the land, now solid: a clear step darker than the land, still
+    // pale, and the same on a park or a school ground (see-through, a building on green was a grey-green smudge)
     const drawn = (lum(t.colors.building) + lum(t.colors.earth)) / 2;
-    expect(L('buildings').paint['fill-color']).toBe(t.colors.building);
-    expect(L('buildings').paint['fill-opacity']).toBe(0.5);
+    expect(t.look.buildingsSolid).toBe(true);
+    expect(L('buildings').paint).toEqual({ 'fill-color': '#E3E7EB', 'fill-opacity': 1 }); // #D2D8DF, half, on #F4F5F7
+    expect(s.layers.findIndex((l) => l.id === 'buildings')).toBeGreaterThan(s.layers.findIndex((l) => l.id === 'landuse_urban_green'));
+    // an industrial block is lighter than Day's, so a solid building stands out from it as much as it did see-through
+    expect(lum(t.colors.industrial) - drawn).toBeGreaterThanOrEqual(8);
     expect(lum(t.colors.earth) - drawn).toBeGreaterThanOrEqual(12); // CIEDE2000 3.4 on the picture (map-review, check C3)
     expect(lum(t.colors.earth) - drawn).toBeLessThanOrEqual(20);
     // by opacity, not minzoom or a missing layer: the layer list stays Day's, and a style swap undoes it
@@ -176,12 +180,13 @@ describe('map themes (docs/themes-prd.md)', () => {
     // Day's colours, but for the main-road tint, the three colours rule 10 does not allow outside Day, and the two
     // that keep the base quiet under a study road: paler water, and buildings that still read as shapes
     const changed = Object.keys(dayFile.colors).filter((k) => t.colors[k] !== dayFile.colors[k]).sort();
-    expect(changed).toEqual(['building', 'label-water', 'poi-blue', 'road-highway', 'road-major', 'water', 'water-label']);
+    expect(changed).toEqual(['building', 'industrial', 'label-water', 'poi-blue', 'road-highway', 'road-major', 'water', 'water-label']);
     const s = themeStyle('streets', OPTS);
     const d = themeStyle('day', OPTS);
     const L = (id, style = s) => style.layers.find((l) => l.id === id);
     const at = (expr, zoom) => expr[expr.indexOf(zoom) + 1];
-    expect(s.layers.map((l) => l.id)).toEqual(d.layers.map((l) => l.id));
+    // the same layers, and one that draws nothing: it keeps channel names off the streets
+    expect(s.layers.map((l) => l.id).filter((id) => id !== 'roads_name_guard')).toEqual(d.layers.map((l) => l.id));
     // main roads: a soft tint, plainly not the land colour, and not a loud one
     expect(L('roads_major').paint['line-color']).toBe('#EAE3D6');
     expect(L('roads_bridges_major').paint['line-color']).toBe('#EAE3D6');
@@ -206,12 +211,12 @@ describe('map themes (docs/themes-prd.md)', () => {
     const s = themeStyle('streets', OPTS);
     const d = themeStyle('day', OPTS);
     const L = (id, style = s) => style.layers.find((l) => l.id === id);
-    // Day draws them as white strips that widen with zoom; here one thin grey dashed line, from zoom 16
+    // Day draws them as white strips that widen with zoom; here one thin grey dashed line, from zoom 17: further out,
+    // and in the far half of a tilted view, they are rows of dashes beside every street
     expect(L('roads_other', d).paint['line-color']).toBe('#FFFFFF');
     for (const id of ['roads_other', 'roads_bridges_other', 'roads_tunnels_other']) {
-      // footways come a zoom later: a sidewalk mapped as a plain footway is a second line along the street edge
       expect(L(id).paint, id).toMatchObject({ 'line-color': '#B4BBC3', 'line-width': 1, 'line-dasharray': [3, 3],
-        'line-opacity': ['step', ['zoom'], 0, 16, ['case', ['in', ['get', 'kind_detail'], ['literal', ['footway']]], 0, 1], 17, 1] });
+        'line-opacity': ['step', ['zoom'], 0, 17, 1] });
       expect(L(id).filter.at(-1), id).toEqual(['!in', 'kind_detail', 'sidewalk', 'crossing']);
       expect(L(id).filter.slice(0, -1), id).toEqual(L(id, d).filter);
       expect(L(id).layout['line-cap'], id).toBe('butt'); // round ends would close the gaps of a 1 px dashed line
@@ -230,7 +235,7 @@ describe('map themes (docs/themes-prd.md)', () => {
     const bad = checkTheme({ ...t, look: { roads: { paths: { color: 'grey', width: 0, dash: [3], hide: 'sidewalk' } } } }).join(' | ');
     for (const part of ['look.roads.paths.color', 'look.roads.paths.width', 'look.roads.paths.dash', 'look.roads.paths.hide']) expect(bad).toContain(part);
   });
-  it('Streets: soft street edges, alleys only from zoom 16, names that keep their size in a tilted view; Day has none of it', () => {
+  it('Streets: soft street edges, alleys only from zoom 17, names that keep their size in a tilted view; Day has none of it', () => {
     const t = THEMES.find((x) => x.id === 'streets');
     const s = themeStyle('streets', OPTS);
     const d = themeStyle('day', OPTS);
@@ -240,10 +245,18 @@ describe('map themes (docs/themes-prd.md)', () => {
       expect(L(id, d).paint['line-blur'], id).toBeUndefined();
     }
     for (const id of ['roads_minor_service', 'roads_minor_service_casing']) {
-      expect(L(id).paint['line-opacity'], id).toEqual(['step', ['zoom'], 0, 16, 1]);
+      expect(L(id).paint['line-opacity'], id).toEqual(['step', ['zoom'], 0, 17, 1]);
       expect(L(id, d).paint['line-opacity'], id).toBeUndefined();
     }
     expect(L('roads_minor').paint['line-opacity']).toBeUndefined(); // streets themselves are always drawn
+    // a channel's name is not written across a street: the streets take that room first, with marks that are not drawn,
+    // placed after the street names (the layers above) and before the channel names (the layer below)
+    const guard = s.layers.findIndex((l) => l.id === 'roads_name_guard');
+    expect(s.layers[guard - 1].id).toBe('water_waterway_label');
+    expect(guard).toBeLessThan(s.layers.findIndex((l) => l.id === 'roads_labels_minor'));
+    expect(s.layers[guard].paint).toEqual({ 'text-opacity': 0 });
+    expect(s.layers[guard].layout).toMatchObject({ 'symbol-placement': 'line', 'symbol-spacing': 24 });
+    expect(L('roads_name_guard', d)).toBeUndefined();
     for (const id of ['roads_labels_major', 'roads_labels_minor', 'water_waterway_label']) {
       expect(L(id).layout['text-pitch-alignment'], id).toBe('viewport');
       expect(L(id, d).layout['text-pitch-alignment'], id).toBeUndefined();
