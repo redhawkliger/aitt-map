@@ -58,7 +58,9 @@
  *                  "intersections": {"from": 16,              at signals, from this zoom: round corners in the road
  *                    "road": {"major", "minor"},              colours (the theme's own road-major and road-minor), a
  *                    "marks": {"major", "minor"},             crosswalk on each leg and a stop line before it in the
- *                    "curb": "#C2C9D0"} }                     marks colour for that road; the side-street edge line.
+ *                    "curb": "#C2C9D0",                       marks colour for that road; the side-street edge line.
+ *                    "marksFrom": 17} }                       Crosswalks and stop lines only from marksFrom (bars a
+ *                                                             pixel and a half wide run together into a white band).
  *                                                             Cut to the widths in roads.widthAt at zoom 16 (major 13,
  *                                                             minor 10): only for a theme that draws its roads so
  *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
@@ -150,6 +152,7 @@ export function checkTheme(theme) {
       if (at16 !== INTERSECTION_WIDTHS[k]) problems.push(`look.details.intersections needs look.roads.widthAt.${k} to be ${INTERSECTION_WIDTHS[k]} px at zoom 16: the shapes in the road-details file are cut to that width`);
     }
     colour(ix.curb, 'look.details.intersections.curb');
+    if (ix.marksFrom !== undefined && !(ix.marksFrom >= ix.from && ix.marksFrom <= 22)) problems.push('look.details.intersections.marksFrom must be a zoom from look.details.intersections.from on, like 17');
   }
   const labels = look.labels ?? {};
   for (const [k, v] of Object.entries(labels.repeat ?? {})) {

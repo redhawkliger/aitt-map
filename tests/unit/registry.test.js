@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, setLayerData, LayerExistsError }
+import { firstRoad, addDataLayer, setLayerVisible, setLayerOpacity, setLayerFade, listLayers, setBasemapVariant, useBasemap, setLayerData, LayerExistsError }
   from '../../src/layers/registry.js';
 
 // A stand-in for maplibregl.Map with just the style calls the registry uses (the real map needs WebGL).
@@ -62,6 +62,27 @@ describe('layer registry', () => {
     addDataLayer(m, { ...photos, visible: true });
     addDataLayer(m, crashes);
     expect(m.getStyle().layers.map((l) => l.id)).toEqual(['earth', 'naip-raster', 'labels', 'crashes-dots']);
+  });
+
+  it('a layer that asks to lie under the roads goes below the first road surface, above the street edges, and stays there after a style swap', () => {
+    const roads = (name) => ({ ...base(name), layers: [{ id: 'earth', type: 'background' },
+      ...['roads_tunnels_minor', 'roads_minor_casing', 'roads_other', 'roads_major'].map((id) => ({ id, type: 'line', source: 'basemap', 'source-layer': 'roads' })),
+      { id: 'labels', type: 'symbol', source: 'basemap', 'source-layer': 'places' }] });
+    expect(firstRoad(roads('x').layers)).toBe('roads_other');
+    const m = fakeMap(roads('night'));
+    useBasemap(m, (v) => roads(v));
+    const src = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+    addDataLayer(m, { id: 'tc', name: 'Details', group: 'data', source: src, layers: [
+      { id: 'corner', type: 'fill', source: 'tc', metadata: { under: 'roads' } }, { id: 'walk', type: 'line', source: 'tc', metadata: { under: 'labels' } },
+      { id: 'icons', type: 'circle', source: 'tc' }] });
+    const order = ['earth', 'roads_tunnels_minor', 'roads_minor_casing', 'corner', 'roads_other', 'roads_major', 'walk', 'labels', 'icons'];
+    expect(m.getStyle().layers.map((l) => l.id)).toEqual(order);
+    setBasemapVariant(m, 'day');
+    expect(m.getStyle().layers.map((l) => l.id)).toEqual(order);
+    // a basemap with no roads: under the names, as before
+    const bare = fakeMap(base('night'));
+    addDataLayer(bare, { id: 'tc', name: 'Details', group: 'data', source: src, layers: [{ id: 'corner', type: 'fill', source: 'tc', metadata: { under: 'roads' } }] });
+    expect(bare.getStyle().layers.map((l) => l.id)).toEqual(['earth', 'corner', 'labels']);
   });
 
   it('setBasemapVariant keeps data layers and their settings', () => {

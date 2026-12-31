@@ -153,11 +153,26 @@ describe('intersections drawn as intersections (look.details.intersections)', ()
     const { THEMES } = await import('../../src/style/theme.js');
     for (const t of THEMES) expect(layers(t.look?.details).some((l) => NEW.includes(l.id)), t.id).toBe(t.id === 'streets');
   });
-  it('they lie on the ground: first of the road details, under the map\'s names, from zoom 16', () => {
+  it('they lie on the ground, from zoom 16: corners and kerbs under the map\'s road surfaces, so no road is cut by one; crosswalks and stop lines on the roads, under the names', () => {
     const ls = layers({ intersections: ix });
     expect(ls.slice(0, 4).map((l) => l.id)).toEqual(NEW);
-    for (const l of ls.slice(0, 4)) expect(l, l.id).toMatchObject({ 'source-layer': 'intersection', minzoom: 16, metadata: { under: 'labels' } });
-    expect(ls.slice(4)).toEqual(layers()); // the icons and lines are untouched
+    for (const l of ls.slice(0, 4)) expect(l, l.id).toMatchObject({ 'source-layer': 'intersection', minzoom: 16 });
+    // Crosswalks and stop lines can come later than the corners: at zoom 16 the bars are 1.5 px and run together.
+    expect(layers({ intersections: { ...ix, marksFrom: 17 } }).slice(0, 4).map((l) => l.minzoom)).toEqual([16, 16, 17, 17]);
+    expect(ls.slice(0, 4).map((l) => l.metadata.under)).toEqual(['roads', 'roads', 'labels', 'labels']);
+    expect(ls.slice(4).filter((l) => l.id !== 'traffic-marks-guard')).toEqual(layers()); // the icons and lines are untouched
+  });
+  it('nothing is written on a crosswalk or a stop line: unseen marks along them are placed before the lane counts', () => {
+    const ls = layers({ intersections: { ...ix, marksFrom: 17 }, lanes: { from: 17 } });
+    const ids = ls.map((l) => l.id);
+    const guard = ls.find((l) => l.id === 'traffic-marks-guard');
+    expect(ids.indexOf('traffic-marks-guard')).toBeGreaterThan(ids.indexOf('traffic-lanes-label')); // later in the list is placed first
+    expect(ids.indexOf('traffic-marks-guard')).toBeLessThan(ids.indexOf('traffic-control')); // a signal still wins
+    expect(guard.filter).toEqual(['in', ['get', 'part'], ['literal', ['crosswalk', 'stop']]]);
+    expect(guard).toMatchObject({ minzoom: 17, paint: { 'text-opacity': 0 }, layout: { 'symbol-placement': 'line', 'text-padding': 6 } });
+    expect(guard.layout['text-allow-overlap']).toBeUndefined();
+    expect(ls.find((l) => l.id === 'traffic-lanes-label').layout['text-allow-overlap']).toBeUndefined(); // so the counts give way
+    expect(layers({ lanes: { from: 17 } }).some((l) => l.id === 'traffic-marks-guard')).toBe(false); // no intersections drawn, nothing to guard
   });
   it('corners are road surface in the road\'s own colour; crosswalks are bars, twice as wide each zoom', () => {
     const ls = layers({ intersections: ix });
@@ -178,6 +193,8 @@ describe('intersections drawn as intersections (look.details.intersections)', ()
     expect(checkTheme(t)).toEqual([]);
     const wrong = checkTheme({ ...t, look: { ...t.look, details: { ...t.look.details, intersections: { from: 12, road: { major: '#000000', minor: '#FFFFFF' }, marks: { major: 'white', minor: '#C2C9D0' } } } } }).join(' | ');
     for (const p of ['intersections.from', 'intersections.road.major', 'intersections.marks.major']) expect(wrong).toContain(p);
+    expect(t.look.details.intersections.marksFrom).toBe(17);
+    expect(checkTheme({ ...t, look: { ...t.look, details: { ...t.look.details, intersections: { ...t.look.details.intersections, marksFrom: 15 } } } }).join(' | ')).toContain('intersections.marksFrom');
   });
 });
 

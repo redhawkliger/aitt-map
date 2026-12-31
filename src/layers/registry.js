@@ -35,6 +35,15 @@ function firstLabelId(map) {
   return map.getStyle().layers.find((l) => l.type === 'symbol' && !data.has(l.id))?.id;
 }
 
+/**
+ * A basemap's first road surface: the lowest line of its "roads" that is not an edge (casing), a tunnel, a rail line,
+ * a runway or a pier. A layer that asks for metadata: { under: 'roads' } goes just below it: on the land and over the
+ * street edges, with every road surface drawn on top of it.
+ */
+export const firstRoad = (layers) => layers.find((l) => l.type === 'line' && l['source-layer'] === 'roads' && !/casing|tunnel|rail|runway|taxiway|pier/.test(l.id))?.id;
+const under = (map, l, before) => (l.metadata?.under === 'roads' ? firstRoad(map.getStyle().layers) ?? firstLabelId(map)
+  : l.metadata?.under === 'labels' ? firstLabelId(map) : before);
+
 const clamp = (v, dflt = 1) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : dflt));
 const isPhoto = (entry) => entry.layers.some((l) => l.type === 'raster');
 // Fade 0..1: lift the darks, drain the colour and flatten the contrast, so a photo reads as a quiet backdrop.
@@ -87,7 +96,8 @@ function ensureGuardImage(map) {
  *        restyle: rebuild the layers for another style variant (its colours), used by setBasemapVariant.
  *        under: 'labels' draws the layer under the map's own names (as photos are), so names stay readable and
  *        win the space over the layer's labels (one layer of the list can ask for the same with
- *        metadata: { under: 'labels' }). removable: the panel shows a remove button (removeDataLayer).
+ *        metadata: { under: 'labels' }, or with metadata: { under: 'roads' } lie under the map's road surfaces: a
+ *        shape of the street's own ground, which no road may be cut by). removable: the panel shows a remove button (removeDataLayer).
  *        shieldsAvoid: route shields are never drawn on top of this layer's points; a blocked shield moves along
  *        its road to a clear spot. { size } gives the clear area in pixels for points that are not plain dots.
  */
@@ -121,7 +131,7 @@ function mount(map, entry) {
   try {
     for (const [sid, src] of Object.entries(entry.sources)) map.addSource(sid, src);
     for (const l of entry.layers) {
-      if (!isGuard(l)) map.addLayer(l, l.metadata?.under === 'labels' ? firstLabelId(map) : before);
+      if (!isGuard(l)) map.addLayer(l, under(map, l, before));
       else if (map.getLayer(SHIELD_LAYER)) { ensureGuardImage(map); map.addLayer(l, layerAbove(map, SHIELD_LAYER)); }
     }
   } catch (err) {
@@ -249,9 +259,12 @@ function swapStyle(map, style, variant, entries, fresh) {
       for (const e of entries) for (const l of e.layers) if (isGuard(l) && !prev.layers.some((p) => p.id === l.id)) carried.push(withSettings(e, l));
       const sources = { ...next.sources };
       for (const e of entries) for (const [sid, src] of Object.entries(e.sources)) sources[sid] = prev.sources[sid] ?? src;
-      const imagery = carried.filter((l) => l.metadata?.under === 'labels' || entries.find((e) => e.under && e.layers.some((x) => x.id === l.id)));
-      const rest = carried.filter((l) => !imagery.includes(l));
+      const ground = carried.filter((l) => l.metadata?.under === 'roads'); // under the new style's road surfaces
+      const imagery = carried.filter((l) => !ground.includes(l) && (l.metadata?.under === 'labels' || entries.find((e) => e.under && e.layers.some((x) => x.id === l.id))));
+      const rest = carried.filter((l) => !imagery.includes(l) && !ground.includes(l));
       const layers = [...next.layers];
+      const road = layers.findIndex((l) => l.id === firstRoad(layers));
+      if (road < 0) imagery.unshift(...ground); else layers.splice(road, 0, ...ground);
       const at = layers.findIndex((l) => l.type === 'symbol');
       layers.splice(at < 0 ? layers.length : at, 0, ...imagery);
       const shown = new Set(entries.filter((e) => e.visible).flatMap((e) => e.layers.map((l) => l.id)));

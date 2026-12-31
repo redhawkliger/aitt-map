@@ -30,6 +30,8 @@ export const ICON_PX = { small: 16, large: 20 };
 /** A crosswalk's and a stop line's width in map px at zoom 16 (CORNER.walk in scripts/controls.mjs is the crosswalk's). */
 export const CROSSWALK_PX16 = 3;
 export const STOP_LINE_PX16 = 0.7;
+/** Lane counts and names keep this many px clear of a crosswalk's and a stop line's middle line (a crosswalk is 6 px wide at zoom 17). */
+export const MARKS_CLEAR = 6;
 
 // Each icon: the token slots it uses and how to draw it on an s x s canvas (s is in picture pixels). `close: true`
 // marks a sign shown only from LEGS_FROM; `px` is its own width on screen where ICON_PX does not suit it.
@@ -210,14 +212,15 @@ export function installTrafficIcons(map, tokens) {
  * @param {string} variant  one of VARIANTS
  * @param {string} url  full pmtiles:// URL of traffic.pmtiles
  * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number}, bus?: {quiet?: boolean, from?: number},
- *         intersections?: {from: number, road: {major: string, minor: string}, marks: {major: string, minor: string}, curb?: string}}} [look]
+ *         intersections?: {from: number, marksFrom?: number, road: {major: string, minor: string}, marks: {major: string, minor: string}, curb?: string}}} [look]
  *        a theme's own way with the details (its look.details); without it they are drawn as on Day.
  *        bike: bike paths and lanes as a line this wide in this colour. lanes: lane counts from this zoom and, with
  *        inside, in the middle of the road and under the map's names (which then win the space).
  *        bus: bus stops as the small solid grey bus (quiet) and only from this zoom.
  *        intersections: at every intersection with a signal, from this zoom: round corners (the road surface inside
- *        the kerb, in the theme's own road colours), one crosswalk across each leg and a stop line before it, in the
- *        `marks` colour for the road they lie on. They are cut to the road widths of the Streets theme
+ *        the kerb, in the theme's own road colours, laid under the map's roads so that no road is cut by one), one crosswalk across each leg and a stop line before it, in the
+ *        `marks` colour for the road they lie on (from `marksFrom`, when that is later: at zoom 16 a crosswalk's bars
+ *        are a pixel and a half wide and run together into a white band across the main road). They are cut to the road widths of the Streets theme
  *        (scripts/controls.mjs, intersections), so only a theme that draws its roads that wide may ask for them.
  */
 export function trafficLayer(tokens, variant, url, look = {}) {
@@ -235,13 +238,18 @@ export function trafficLayer(tokens, variant, url, look = {}) {
   const onMajor = ['==', ['get', 'on'], 'major'];
   const part = (name) => ['==', ['get', 'part'], name];
   const ground = (px16) => ['interpolate', ['exponential', 2], ['zoom'], 16, px16, 22, px16 * 64];
-  const groundLayer = (id, type, filter, paint, layout) => ({ id, type, source: SRC, 'source-layer': 'intersection', minzoom: ix.from,
-    metadata: { under: 'labels' }, filter, paint, ...(layout ? { layout } : {}) });
+  const marksFrom = Math.max(ix?.from ?? 0, ix?.marksFrom ?? 0);
+  const groundLayer = (id, type, filter, paint, layout, under = 'labels') => ({ id, type, source: SRC, 'source-layer': 'intersection', minzoom: under === 'roads' ? ix.from : marksFrom,
+    metadata: { under }, filter, paint, ...(layout ? { layout } : {}) });
   const intersections = !ix ? [] : [
-    groundLayer('traffic-corner', 'fill', part('corner'), { 'fill-color': ['case', onMajor, ix.road.major, ix.road.minor] }),
+    // A corner is the ground between the two street edges and the kerb's curve: more road surface, in the main-road
+    // colour only between two main roads. It lies UNDER the map's road surfaces (and over their edge lines, which it
+    // takes round the curve): painted on top, a side street's white corner cut the tinted main road in two wherever
+    // the drawn road was not exactly where the corner was worked out. Under them, every road runs through unbroken.
+    groundLayer('traffic-corner', 'fill', part('corner'), { 'fill-color': ['case', onMajor, ix.road.major, ix.road.minor] }, null, 'roads'),
     // A side street has an edge line; its rounded corner carries it round. (A main road has none to carry.)
     ...(ix.curb ? [groundLayer('traffic-curb', 'line', ['all', part('curb'), ['!', onMajor]], { 'line-color': ix.curb, 'line-width': 1 },
-      { 'line-cap': 'round', 'line-join': 'round' })] : []),
+      { 'line-cap': 'round', 'line-join': 'round' }, 'roads')] : []),
     // Bars along the way traffic runs (the high-visibility crosswalk): a line as wide as the crosswalk, dashed.
     groundLayer('traffic-crosswalk', 'line', part('crosswalk'), { 'line-color': ['case', onMajor, ix.marks.major, ix.marks.minor],
       'line-width': ground(CROSSWALK_PX16), 'line-dasharray': [0.5, 0.5] }),
@@ -279,6 +287,13 @@ export function trafficLayer(tokens, variant, url, look = {}) {
             ['get', 'maxspeed']],
         },
         paint: { 'text-color': t('tc-label'), 'text-halo-color': t('label-halo'), 'text-halo-width': 1.6 } },
+      // Nothing is written on a crosswalk or a stop line: marks along them, never drawn, take that room before the
+      // lane counts (and the map's names) are placed. A count that would lie on the bars is left out there.
+      ...(ix ? [{ id: 'traffic-marks-guard', type: 'symbol', source: SRC, 'source-layer': 'intersection', minzoom: marksFrom,
+        filter: ['in', ['get', 'part'], ['literal', ['crosswalk', 'stop']]],
+        layout: { 'symbol-placement': 'line', 'symbol-spacing': 6, 'text-field': 'I', 'text-font': [FONTS.regular], 'text-size': 11,
+          'text-padding': MARKS_CLEAR, 'text-pitch-alignment': 'viewport' },
+        paint: { 'text-opacity': 0 } }] : []),
       // MapLibre places the top layer's symbols first, so each layer below gives way to the ones after it: a crossbuck
       // to a bus stop and a signal, a bus stop to a signal or a sign.
       { id: 'traffic-rail', type: 'symbol', source: SRC, 'source-layer': 'control', minzoom: LEGS_FROM,
