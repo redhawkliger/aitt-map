@@ -20,10 +20,12 @@ const SEV = [['O', '#686c71', 'Property damage'], ['C', '#5dacba', 'Possible inj
   ['A', '#fd811b', 'Serious injury'], ['K', '#e62b34', 'Fatal']];
 const LON = -118.32655; // Crenshaw Blvd runs north-south here
 // [name, latitude, crashes by severity in the order O, C, B, A, K]
+// Places along Crenshaw Blvd. Latitudes of real crossings are from OpenStreetMap; 149th, 141st and 137th St do not
+// cross Crenshaw in that data and are made-up sample points between crossings.
 const PLACES = [['Marine Ave', 33.8946, [9, 5, 3, 1, 0]], ['149th St', 33.8964, [3, 1, 1, 0, 0]], ['147th St', 33.8983, [7, 4, 2, 1, 0]],
-  ['145th St', 33.9001, [2, 2, 0, 0, 0]], ['Rosecrans Ave', 33.9019, [16, 9, 6, 3, 1]], ['141st St', 33.904, [4, 1, 1, 0, 0]],
-  ['139th St', 33.9059, [5, 3, 2, 0, 1]], ['137th St', 33.9078, [2, 1, 0, 1, 0]], ['135th St', 33.9097, [8, 5, 2, 1, 0]],
-  ['133rd St', 33.9116, [3, 2, 1, 0, 0]], ['131st St', 33.9135, [6, 3, 3, 2, 0]]];
+  ['144th St', 33.90082, [2, 2, 0, 0, 0]], ['Rosecrans Ave', 33.9019, [16, 9, 6, 3, 1]], ['141st St', 33.904, [4, 1, 1, 0, 0]],
+  ['139th St', 33.90556, [5, 3, 2, 0, 1]], ['137th St', 33.9078, [2, 1, 0, 1, 0]], ['135th St', 33.90921, [8, 5, 2, 1, 0]],
+  ['132nd St', 33.91235, [3, 2, 1, 0, 0]], ['131st St', 33.9135, [6, 3, 3, 2, 0]]];
 const places = PLACES.map(([name, lat, n], i) => ({ id: i, name, lat, lon: LON, n }));
 
 // The same made-up crashes on every visit: a small fixed random-number maker.
@@ -32,7 +34,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
 const crashes = places.flatMap((p) => p.n.flatMap((k, s) => Array.from({ length: k }, () => ({ place: p.id, sev: SEV[s][0], color: SEV[s][1],
   lat: p.lat + (rnd() - 0.5) * 0.0009, lon: p.lon + (rnd() - 0.5) * 0.00028 }))));
 
-const picks = { all: places, rosecrans: places.filter((p) => ['145th St', 'Rosecrans Ave', '141st St'].includes(p.name)) };
+const picks = { all: places, rosecrans: places.filter((p) => ['144th St', 'Rosecrans Ave', '141st St'].includes(p.name)) };
 let pick = picks[q.get('pick')] ? q.get('pick') : 'all';
 let tilt = q.get('view') === 'tilt';
 
