@@ -12,9 +12,6 @@
  *     "buildingsFrom": 15,                                   buildings only from this zoom
  *     "buildingEdgeFrom": 16,                                the line around buildings only from this zoom: further out a
  *                                                            block of houses is a mesh of hairlines, and the fill is enough
- *     "buildingsSolid": true,                                buildings in one solid colour (the colour they have on plain
- *                                                            land) instead of half see-through: on a park or a school
- *                                                            ground a see-through building is a grey-green smudge
  *     "boundariesUntil": 15,                                 state, county and city limits are not drawn from this zoom:
  *                                                            close up a city limit is a stray dashed line along a street
  *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
@@ -44,9 +41,6 @@
  *                 "waterwayRibbon": 2.5,                      channel and stream names get an edge this many px wide in
  *                                                             the water colour: the name lies on a ribbon of water and
  *                                                             its thin blue line cannot show between the letters
- *                 "waterwayOffRoads": true,                   a channel's name is not written across a street: streets
- *                                                             take that room first (roads_name_guard, nothing drawn),
- *                                                             and the name goes where the water is clear, or is left out
  *                 "upright": true },                          street and channel names keep their size in a tilted view
  *                                                             (they face the screen); lying on the ground the far ones
  *                                                             shrink to a scribble
@@ -164,8 +158,6 @@ export function checkTheme(theme) {
   }
   if (PATTERN_ON.built && (look.patterns ?? []).some((p) => p.on === 'built') && !look.built) problems.push('a pattern on "built" needs look.built');
   colour(look.rivers, 'look.rivers');
-  if (look.buildingsSolid !== undefined && look.buildingsSolid !== true) problems.push('look.buildingsSolid must be true, or left out');
-  if (labels.waterwayOffRoads !== undefined && labels.waterwayOffRoads !== true) problems.push('look.labels.waterwayOffRoads must be true, or left out');
   for (const k of ['buildingEdgeFrom', 'boundariesUntil']) if (look[k] !== undefined && !(look[k] > 0 && look[k] <= 22)) problems.push(`look.${k} must be a zoom, like 15`);
   if (look.waterlines) colour(look.waterlines.color ?? '', 'look.waterlines.color');
   if (look.hillshade && look.hillshade !== true) for (const k of ['shadow', 'highlight']) colour(look.hillshade[k], `look.hillshade.${k}`);
@@ -269,14 +261,6 @@ function applyLook(style, theme, { contours }) {
   if (look.buildingEdgeFrom) ls = ls.map((l) => (l.id === 'buildings_outline' ? { ...l, paint: { ...l.paint, 'line-opacity': ['step', ['zoom'], 0, look.buildingEdgeFrom, 1] } } : l));
   // Country borders stay: there the line is the subject.
   if (look.boundariesUntil) ls = ls.map((l) => (l.id === 'boundaries' ? { ...l, paint: { ...l.paint, 'line-opacity': ['step', ['zoom'], 1, look.boundariesUntil, 0] } } : l));
-  if (look.buildingsSolid) {
-    ls = ls.map((l) => {
-      if (l.id !== 'buildings' || typeof l.paint?.['fill-opacity'] !== 'number') return l;
-      const k = l.paint['fill-opacity'];
-      const mix = '#' + [1, 3, 5].map((i) => Math.round(parseInt(l.paint['fill-color'].slice(i, i + 2), 16) * k + parseInt(c.earth.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('').toUpperCase();
-      return { ...l, paint: { ...l.paint, 'fill-color': mix, 'fill-opacity': 1 } };
-    });
-  }
   if (look.buildingsFrom) ls = ls.map((l) => (l.id === 'buildings' ? { ...l, paint: { ...l.paint, 'fill-opacity': ['step', ['zoom'], 0, look.buildingsFrom, l.paint['fill-opacity'] ?? 1] } } : l));
   // Built-up areas: the zoomed-out land cover, then the residential and commercial blocks.
   if (look.built) {
@@ -336,16 +320,6 @@ function applyLook(style, theme, { contours }) {
       }
       return { ...l, layout, paint };
     });
-  }
-  // Streets take the room a channel's name would need to cross them. MapLibre places the upper layers first, so this
-  // one, just above the channel names, is placed after the street names and before the channel's: a mark every 24 px
-  // along each street, never drawn. (Names only give way to other names and icons, not to lines.)
-  if (look.labels?.waterwayOffRoads) {
-    const at = ls.findIndex((l) => l.id === 'water_waterway_label');
-    if (at > -1) ls = [...ls.slice(0, at + 1), { id: 'roads_name_guard', type: 'symbol', source: 'basemap', 'source-layer': 'roads', minzoom: 14,
-      filter: ['all', ['in', 'kind', 'highway', 'major_road', 'minor_road'], ['!=', 'kind_detail', 'service']],
-      layout: { 'symbol-placement': 'line', 'symbol-spacing': 24, 'text-field': 'I', 'text-font': [theme.fonts?.regular ?? FONTS.regular], 'text-size': 12, 'text-padding': 1 },
-      paint: { 'text-opacity': 0 } }, ...ls.slice(at + 1)];
   }
   // Contour lines cut from the ground heights: every line, heavier index lines, and their height in feet.
   if (look.contours && contours) {
