@@ -86,7 +86,8 @@ function ensureGuardImage(map) {
  *        draws from more than one place (e.g. statewide imagery with crisp local photos on top).
  *        restyle: rebuild the layers for another style variant (its colours), used by setBasemapVariant.
  *        under: 'labels' draws the layer under the map's own names (as photos are), so names stay readable and
- *        win the space over the layer's labels. removable: the panel shows a remove button (removeDataLayer).
+ *        win the space over the layer's labels (one layer of the list can ask for the same with
+ *        metadata: { under: 'labels' }). removable: the panel shows a remove button (removeDataLayer).
  *        shieldsAvoid: route shields are never drawn on top of this layer's points; a blocked shield moves along
  *        its road to a clear spot. { size } gives the clear area in pixels for points that are not plain dots.
  */
@@ -120,7 +121,7 @@ function mount(map, entry) {
   try {
     for (const [sid, src] of Object.entries(entry.sources)) map.addSource(sid, src);
     for (const l of entry.layers) {
-      if (!isGuard(l)) map.addLayer(l, before);
+      if (!isGuard(l)) map.addLayer(l, l.metadata?.under === 'labels' ? firstLabelId(map) : before);
       else if (map.getLayer(SHIELD_LAYER)) { ensureGuardImage(map); map.addLayer(l, layerAbove(map, SHIELD_LAYER)); }
     }
   } catch (err) {
@@ -248,7 +249,7 @@ function swapStyle(map, style, variant, entries, fresh) {
       for (const e of entries) for (const l of e.layers) if (isGuard(l) && !prev.layers.some((p) => p.id === l.id)) carried.push(withSettings(e, l));
       const sources = { ...next.sources };
       for (const e of entries) for (const [sid, src] of Object.entries(e.sources)) sources[sid] = prev.sources[sid] ?? src;
-      const imagery = carried.filter((l) => entries.find((e) => e.under && e.layers.some((x) => x.id === l.id)));
+      const imagery = carried.filter((l) => l.metadata?.under === 'labels' || entries.find((e) => e.under && e.layers.some((x) => x.id === l.id)));
       const rest = carried.filter((l) => !imagery.includes(l));
       const layers = [...next.layers];
       const at = layers.findIndex((l) => l.type === 'symbol');

@@ -2,7 +2,7 @@
  "id": "streets",
  "name": "Streets",
  "bestFor": "Street-level work: corridors and intersections",
- "about": "Day's colours on a quieter base, with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, footpaths as thin dashed lines, pale water, and names written as street signs write them.",
+ "about": "Day's colours on a quieter base, with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, footpaths and bike paths as thin quiet lines, alleys only close up, pale water, and names written as street signs write them.",
  "dark": false,
  "effects": {},
  "look": {
@@ -56,6 +56,8 @@
     ]
    },
    "round": true,
+   "edgeBlur": 0.4,
+   "alleysFrom": 16,
    "paths": {
     "color": "#B4BBC3",
     "width": 1,
@@ -67,7 +69,13 @@
     "hide": [
      "sidewalk",
      "crossing"
-    ]
+    ],
+    "late": {
+     "kinds": [
+      "footway"
+     ],
+     "from": 17
+    }
    }
   },
   "labels": {
@@ -77,7 +85,17 @@
     "minor": 400
    },
    "pathNamesBeside": -0.9,
-   "waterwayRibbon": 2.5
+   "waterwayRibbon": 2.5,
+   "upright": true
+  },
+  "details": {
+   "bike": {
+    "color": "#9DB8A8",
+    "width": 1.5
+   },
+   "lanes": {
+    "from": 17
+   }
   }
  },
  "colors": {

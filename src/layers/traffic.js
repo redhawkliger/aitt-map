@@ -150,8 +150,13 @@ export function installTrafficIcons(map, tokens) {
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {string} variant  one of VARIANTS
  * @param {string} url  full pmtiles:// URL of traffic.pmtiles
+ * @param {{bike?: {color: string, width: number}, lanes?: {inside?: boolean, from: number}}} [look]
+ *        a theme's own way with the details (its look.details); without it they are drawn as on Day.
+ *        bike: bike paths and lanes as a line this wide in this colour. lanes: lane counts from this zoom and, with
+ *        inside, in the middle of the road and under the map's names (which then win the space).
  */
-export function trafficLayer(tokens, variant, url) {
+export function trafficLayer(tokens, variant, url, look = {}) {
+  const { bike, lanes: lanesLook } = look ?? {};
   const t = (slot) => tokens[`--map-${variant}-${slot}`];
   // The small picture below LEGS_FROM, the large one from it; each is shown at its own size or a little larger.
   // (A sign is not on the map below LEGS_FROM, so the small picture it does not have is never asked for.)
@@ -169,18 +174,22 @@ export function trafficLayer(tokens, variant, url) {
     layers: [
       { id: 'traffic-bike', type: 'line', source: SRC, 'source-layer': 'streets', minzoom: 13, filter: bikeTrack,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': t('tc-bike'), 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 16, 2, 19, 4],
+        paint: { 'line-color': bike?.color ?? t('tc-bike'), 'line-width': bike?.width ?? ['interpolate', ['linear'], ['zoom'], 13, 1, 16, 2, 19, 4],
           'line-opacity': 0.9 } },
       { id: 'traffic-bike-lane', type: 'line', source: SRC, 'source-layer': 'streets', minzoom: 14, filter: bikeLane,
-        paint: { 'line-color': t('tc-bike'), 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 16, 1.6, 19, 3],
+        paint: { 'line-color': bike?.color ?? t('tc-bike'), 'line-width': bike?.width ?? ['interpolate', ['linear'], ['zoom'], 14, 1, 16, 1.6, 19, 3],
           'line-dasharray': [2, 2], 'line-opacity': 0.9,
           'line-offset': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 2, 17, 6, 20, 30] } },
-      { id: 'traffic-lanes-label', type: 'symbol', source: SRC, 'source-layer': 'streets', minzoom: 16,
+      { id: 'traffic-lanes-label', type: 'symbol', source: SRC, 'source-layer': 'streets', minzoom: Math.max(16, lanesLook?.from ?? 0),
+        // Beside the road the count lies on the kerb line of a wide street. Inside it, it shares the middle line with
+        // the street's name, so it goes under the map's names: they are placed first and the count takes what is left.
+        ...(lanesLook?.inside ? { metadata: { under: 'labels' } } : {}),
         filter: ['any', ['has', 'lanes'], ['has', 'maxspeed']],
         layout: {
           'symbol-placement': 'line', 'symbol-spacing': 420, 'text-font': [FONTS.regular],
           'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10.5, 19, 13],
-          'text-offset': [0, 1.15], 'text-letter-spacing': 0.02,
+          'text-offset': lanesLook?.inside ? [0, 0] : [0, 1.15], 'text-letter-spacing': 0.02,
+          ...(lanesLook?.inside ? { 'text-pitch-alignment': 'viewport' } : {}),
           'text-field': ['case',
             ['all', ['has', 'lanes'], ['has', 'maxspeed']], ['concat', lanes, ' · ', ['get', 'maxspeed']],
             ['has', 'lanes'], lanes,

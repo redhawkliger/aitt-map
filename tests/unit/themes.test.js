@@ -4,6 +4,7 @@ import { THEMES, themeStyle, useTheme, checkTheme, themeTokens, MIN_DATA_CONTRAS
 import { skinStyle, lintStyle, contrast, MAX_FONT_FAMILIES } from '../../src/style/skin.js';
 import { patternImage, patternName } from '../../src/style/patterns.js';
 import { RAMP } from '../../src/layers/overlays.js';
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 
 const OPTS = { basemapUrl: 'pmtiles://http://localhost/data/us/pieces.json', glyphs: 'http://localhost/fonts/{fontstack}/{range}.pbf', sprite: 'http://localhost/sprites/v4/light' };
 const WITH_GROUND = { ...OPTS, terrain: { url: 'pmtiles://http://localhost/data/us/terrain/pieces.json' }, contours: 'aitt-dem-contour://{z}/{x}/{y}?x=1' };
@@ -208,7 +209,9 @@ describe('map themes (docs/themes-prd.md)', () => {
     // Day draws them as white strips that widen with zoom; here one thin grey dashed line, from zoom 16
     expect(L('roads_other', d).paint['line-color']).toBe('#FFFFFF');
     for (const id of ['roads_other', 'roads_bridges_other', 'roads_tunnels_other']) {
-      expect(L(id).paint, id).toMatchObject({ 'line-color': '#B4BBC3', 'line-width': 1, 'line-dasharray': [3, 3], 'line-opacity': ['step', ['zoom'], 0, 16, 1] });
+      // footways come a zoom later: a sidewalk mapped as a plain footway is a second line along the street edge
+      expect(L(id).paint, id).toMatchObject({ 'line-color': '#B4BBC3', 'line-width': 1, 'line-dasharray': [3, 3],
+        'line-opacity': ['step', ['zoom'], 0, 16, ['case', ['in', ['get', 'kind_detail'], ['literal', ['footway']]], 0, 1], 17, 1] });
       expect(L(id).filter.at(-1), id).toEqual(['!in', 'kind_detail', 'sidewalk', 'crossing']);
       expect(L(id).filter.slice(0, -1), id).toEqual(L(id, d).filter);
       expect(L(id).layout['line-cap'], id).toBe('butt'); // round ends would close the gaps of a 1 px dashed line
@@ -226,6 +229,30 @@ describe('map themes (docs/themes-prd.md)', () => {
     expect(L('roads_minor_service').paint['line-color']).toBe('#FFFFFF');
     const bad = checkTheme({ ...t, look: { roads: { paths: { color: 'grey', width: 0, dash: [3], hide: 'sidewalk' } } } }).join(' | ');
     for (const part of ['look.roads.paths.color', 'look.roads.paths.width', 'look.roads.paths.dash', 'look.roads.paths.hide']) expect(bad).toContain(part);
+  });
+  it('Streets: soft street edges, alleys only from zoom 16, names that keep their size in a tilted view; Day has none of it', () => {
+    const t = THEMES.find((x) => x.id === 'streets');
+    const s = themeStyle('streets', OPTS);
+    const d = themeStyle('day', OPTS);
+    const L = (id, style = s) => style.layers.find((l) => l.id === id);
+    for (const id of ['roads_minor_casing', 'roads_major_casing_late', 'roads_minor_service_casing']) {
+      expect(L(id).paint['line-blur'], id).toBe(0.4);
+      expect(L(id, d).paint['line-blur'], id).toBeUndefined();
+    }
+    for (const id of ['roads_minor_service', 'roads_minor_service_casing']) {
+      expect(L(id).paint['line-opacity'], id).toEqual(['step', ['zoom'], 0, 16, 1]);
+      expect(L(id, d).paint['line-opacity'], id).toBeUndefined();
+    }
+    expect(L('roads_minor').paint['line-opacity']).toBeUndefined(); // streets themselves are always drawn
+    for (const id of ['roads_labels_major', 'roads_labels_minor', 'water_waterway_label']) {
+      expect(L(id).layout['text-pitch-alignment'], id).toBe('viewport');
+      expect(L(id, d).layout['text-pitch-alignment'], id).toBeUndefined();
+    }
+    expect(validateStyleMin(s)).toEqual([]);
+    const bad = checkTheme({ ...t, look: { roads: { edgeBlur: 3, alleysFrom: 40, paths: { ...t.look.roads.paths, late: { kinds: 'footway', from: 12 } } },
+      details: { bike: { color: '#00FF00', width: 0 }, lanes: { inside: true } } } }).join(' | ');
+    for (const part of ['look.roads.edgeBlur', 'look.roads.alleysFrom', 'look.roads.paths.late', 'look.details.bike.width', 'look.details.lanes']) expect(bad).toContain(part);
+    expect(checkTheme({ ...t, look: { details: { bike: { color: '#00FF00', width: 1 } } } }).join(' ')).toContain('too colourful');
   });
   it('a broken theme file is caught in plain words', () => {
     const bad = { ...THEMES[3], look: { rivers: 'blue', patterns: [{ on: 'sky', kind: 'zigzag', ink: 'black', minzoom: 3 }], roads: { edge: { motorway: '#000000' } } } };

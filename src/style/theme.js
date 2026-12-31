@@ -19,9 +19,15 @@
  *                "far": {class: {"color", "until"}},          class: highway | major | link | minor | other
  *                "widthAt": {class: [[16, 11], [17, 22]]},    from the first zoom listed, the road is this many px wide
  *                "round": true,                               round ends and corners
- *                "paths": {"color", "width", "dash": [3, 3], "from": 16, "hide": ["sidewalk", "crossing"]} },
+ *                "edgeBlur": 0.4,                             the street edge is this many px soft: a hard 1 px edge on a
+ *                                                             slanted street is a staircase
+ *                "alleysFrom": 16,                            alleys, driveways and parking aisles only from this zoom
+ *                "paths": {"color", "width", "dash": [3, 3], "from": 16, "hide": ["sidewalk", "crossing"],
+ *                          "late": {"kinds": ["footway"], "from": 17}} },
  *                                                             footpaths and trails as one thin dashed line, so they cannot be
- *                                                             taken for a street; "hide" lists the kinds not drawn at all
+ *                                                             taken for a street; "hide" lists the kinds not drawn at all,
+ *                                                             "late" the kinds drawn only closer in (a sidewalk mapped as a
+ *                                                             plain footway is a second line along the street edge)
  *     "patterns": [{ "on": "water|park|buildings|built", "kind": "hatch|rule45|dots", "ink": "#1A1A1A", "minzoom": 11, "until": 15 }],
  *     "outline": { "water": { "color", "width" } },          a shoreline
  *     "labels": { "placeCaps": true, "haloWidth": 2,
@@ -32,9 +38,16 @@
  *                 "pathNamesBeside": -0.9,                    path and trail names sit this many letter heights beside
  *                                                             their line (above it, or below with a number above 0), so
  *                                                             the line does not run through the letters
- *                 "waterwayRibbon": 2.5 },                    channel and stream names get an edge this many px wide in
+ *                 "waterwayRibbon": 2.5,                      channel and stream names get an edge this many px wide in
  *                                                             the water colour: the name lies on a ribbon of water and
  *                                                             its thin blue line cannot show between the letters
+ *                 "upright": true },                          street and channel names keep their size in a tilted view
+ *                                                             (they face the screen); lying on the ground the far ones
+ *                                                             shrink to a scribble
+ *     "details": { "bike": {"color", "width"},                Road details on this theme (trafficLayer's last argument):
+ *                  "lanes": {"from": 17, "inside": true} }    bike paths as a thin line in this colour; lane counts only
+ *                                                             from this zoom and, with "inside", in the middle of the
+ *                                                             road and under the names
  *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
  *   }
  * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
@@ -68,6 +81,7 @@ export const MIN_WATER_CONTRAST = 3;
 /** No base-map colour may be more colourful than this (largest minus smallest of red, green, blue). */
 export const MAX_BASE_CHROMA = 72;
 const WATER_LABEL = /^"(label-water|water-label)" on "water" has contrast ([\d.]+)/;
+const chroma = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v); };
 
 /** Everything wrong with a theme file, in plain words; an empty list means it is good. */
 export function checkTheme(theme) {
@@ -98,7 +112,18 @@ export function checkTheme(theme) {
     if (!(roads.paths.width > 0)) problems.push('look.roads.paths.width must be a number above 0');
     if (roads.paths.dash !== undefined && !(Array.isArray(roads.paths.dash) && roads.paths.dash.length >= 2 && roads.paths.dash.every((n) => typeof n === 'number' && n >= 0))) problems.push('look.roads.paths.dash must be numbers, like [3, 3]');
     if (roads.paths.hide !== undefined && !(Array.isArray(roads.paths.hide) && roads.paths.hide.every((k) => typeof k === 'string' && k))) problems.push('look.roads.paths.hide must be a list of path kinds, like ["sidewalk", "crossing"]');
+    const late = roads.paths.late;
+    if (late !== undefined && !(Array.isArray(late?.kinds) && late.kinds.every((k) => typeof k === 'string' && k) && late.from > (roads.paths.from ?? 0) && late.from <= 22)) problems.push('look.roads.paths.late must be like {"kinds": ["footway"], "from": 17}, with a zoom after look.roads.paths.from');
   }
+  if (roads.edgeBlur !== undefined && !(roads.edgeBlur >= 0 && roads.edgeBlur <= 1)) problems.push('look.roads.edgeBlur must be a number from 0 to 1');
+  if (roads.alleysFrom !== undefined && !(roads.alleysFrom > 0 && roads.alleysFrom <= 22)) problems.push('look.roads.alleysFrom must be a zoom, like 16');
+  const details = look.details ?? {};
+  if (details.bike) {
+    colour(details.bike.color ?? '', 'look.details.bike.color');
+    if (!(details.bike.width > 0)) problems.push('look.details.bike.width must be a number above 0');
+    else if (HEX.test(details.bike.color ?? '') && chroma(details.bike.color) > MAX_BASE_CHROMA) problems.push(`look.details.bike.color is too colourful for a quiet base (${chroma(details.bike.color)}; at most ${MAX_BASE_CHROMA})`);
+  }
+  if (details.lanes !== undefined && !(details.lanes?.from > 0 && details.lanes.from <= 22)) problems.push('look.details.lanes must be like {"inside": true, "from": 17}');
   const labels = look.labels ?? {};
   for (const [k, v] of Object.entries(labels.repeat ?? {})) {
     if (!['major', 'minor'].includes(k)) problems.push(`look.labels.repeat: "${k}" is not major or minor`);
@@ -166,7 +191,10 @@ function restyleRoad(l, roads) {
     const p = roads.paths;
     if (casing) return { ...l, paint: { ...paint, 'line-opacity': 0 } };
     const filter = p.hide?.length && l.filter?.[0] === 'all' ? [...l.filter, ['!in', 'kind_detail', ...p.hide]] : l.filter;
-    return { ...l, filter, paint: { ...paint, 'line-color': p.color, 'line-width': p.width, 'line-opacity': p.from ? ['step', ['zoom'], 0, p.from, 1] : 1,
+    // The kinds that come late: not drawn until their own zoom. The zoom steps stay outermost, as MapLibre wants.
+    const soon = p.late ? ['case', ['in', ['get', 'kind_detail'], ['literal', p.late.kinds]], 0, 1] : 1;
+    const opacity = p.late ? ['step', ['zoom'], ...(p.from ? [0, p.from] : []), soon, p.late.from, 1] : p.from ? ['step', ['zoom'], 0, p.from, 1] : 1;
+    return { ...l, filter, paint: { ...paint, 'line-color': p.color, 'line-width': p.width, 'line-opacity': opacity,
       ...(p.dash ? { 'line-dasharray': p.dash } : {}) }, layout: { ...layout, 'line-cap': 'butt', 'line-join': 'round' } };
   }
   if (casing) {
@@ -175,12 +203,15 @@ function restyleRoad(l, roads) {
     paint['line-gap-width'] = scale(widthFrom(paint['line-gap-width'], roads.widthAt?.[cls]), roads.width?.[cls]);
     // By opacity, not minzoom: a style swap does not undo a layer's minzoom (see buildingsFrom).
     if (roads.edgeFrom?.[cls]) paint['line-opacity'] = ['step', ['zoom'], 0, roads.edgeFrom[cls], 1];
+    if (roads.edgeBlur) paint['line-blur'] = roads.edgeBlur;
   } else {
     paint['line-width'] = scale(widthFrom(paint['line-width'], roads.widthAt?.[cls]), roads.width?.[cls]);
     const far = roads.far?.[cls];
     // Zoomed out, before the edges are drawn, a paper-coloured road would vanish: it is one ink line until then.
     if (far && !/tunnels|bridges/.test(l.id)) paint['line-color'] = ['step', ['zoom'], far.color, far.until, paint['line-color']];
   }
+  // Alleys, driveways and parking aisles: zoomed out they fill every block with short white lines. By opacity (see buildingsFrom).
+  if (roads.alleysFrom && /minor_service/.test(l.id)) paint['line-opacity'] = ['step', ['zoom'], 0, roads.alleysFrom, 1];
   // A bridge's edge keeps its square end: a round one would draw an arc across the road the bridge carries.
   if (roads.round) Object.assign(layout, { 'line-cap': casing && /bridges/.test(l.id) ? 'butt' : 'round', 'line-join': 'round' });
   for (const k of Object.keys(paint)) if (paint[k] === undefined) delete paint[k];
@@ -259,9 +290,11 @@ function applyLook(style, theme, { contours }) {
       if (road) {
         if (look.labels.streetSigns) layout['text-field'] = signNameExpression(['coalesce', ['get', 'name:en'], ['get', 'pgf:name'], ['get', 'name'], '']);
         if (look.labels.repeat?.[road]) layout['symbol-spacing'] = look.labels.repeat[road];
+        if (look.labels.upright) layout['text-pitch-alignment'] = 'viewport';
         if (look.labels.pathNamesBeside && road === 'minor') layout['text-offset'] = ['case', ['==', ['get', 'kind'], 'path'], ['literal', [0, look.labels.pathNamesBeside]], ['literal', [0, 0]]];
       }
       // The letters are set close, so the edge of one reaches the next, also between words: one unbroken ribbon.
+      if (look.labels.upright && l.id === 'water_waterway_label') layout['text-pitch-alignment'] = 'viewport';
       if (look.labels.waterwayRibbon && l.id === 'water_waterway_label') {
         Object.assign(paint, { 'text-halo-color': c.water, 'text-halo-width': look.labels.waterwayRibbon, 'text-halo-blur': 0 });
         layout['text-letter-spacing'] = 0.04;

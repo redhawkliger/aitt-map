@@ -82,9 +82,11 @@ if (map) {
   // fill in a moment later. ?layers=<id>,... turns layers on at load (handy for links and screenshots).
   addRoadDetails = () => {
     installTrafficIcons(map, tokens);
-    // Road details keep their Day signs and colours on every theme (their icons are made for the old looks only).
-    const details = trafficLayer(tokens, variant, trafficUrl);
-    addDataLayer(map, { ...details, restyle: () => details.layers });
+    // Road details keep their Day signs and colours on every theme (their icons are made for the old looks only);
+    // a theme may say how it wants the quiet parts drawn (its look.details: bike lines, lane counts).
+    const detailsFor = (id) => trafficLayer(tokens, variant, trafficUrl, THEMES.find((t) => t.id === id)?.look?.details);
+    const details = detailsFor(theme.id);
+    addDataLayer(map, { ...details, restyle: (id) => detailsFor(id).layers });
     for (const id of q.get('layers')?.split(',') ?? []) {
       if (listLayers(map).some((l) => l.id === id)) setLayerVisible(map, id, true); else console.warn(`No layer called "${id}"`);
     }

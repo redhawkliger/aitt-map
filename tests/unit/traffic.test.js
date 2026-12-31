@@ -98,6 +98,37 @@ describe('traffic-control layer', () => {
   });
 });
 
+describe('road details on a theme that asks for quiet lines (look.details)', () => {
+  const tokens = fakeTokens();
+  const look = { bike: { color: '#9DB8A8', width: 1.5 }, lanes: { inside: true, from: 17 } };
+  const L = (id, l) => trafficLayer(tokens, 'day', URL_, l).layers.find((x) => x.id === id);
+  it('without a look the layers are exactly as before', () => {
+    expect(trafficLayer(tokens, 'day', URL_, undefined)).toEqual(trafficLayer(tokens, 'day', URL_));
+    expect(trafficLayer(tokens, 'day', URL_, {})).toEqual(trafficLayer(tokens, 'day', URL_));
+    expect(L('traffic-lanes-label').layout['text-offset']).toEqual([0, 1.15]);
+    expect(L('traffic-lanes-label').metadata).toBeUndefined();
+  });
+  it('bike paths and lanes are a thin line in the theme\'s colour', () => {
+    for (const id of ['traffic-bike', 'traffic-bike-lane']) expect(L(id, look).paint, id).toMatchObject({ 'line-color': '#9DB8A8', 'line-width': 1.5 });
+  });
+  it('lane counts sit in the middle of the road, from the zoom it is wide enough, and under the map\'s names', () => {
+    const l = L('traffic-lanes-label', look);
+    expect(l.layout['text-offset']).toEqual([0, 0]);
+    expect(l.minzoom).toBe(17);
+    expect(l.metadata).toEqual({ under: 'labels' });
+    expect(l.layout['text-pitch-alignment']).toBe('viewport');
+  });
+  it('Streets asks for this, in a colour quiet enough for a base map', async () => {
+    const { THEMES } = await import('../../src/style/theme.js');
+    const d = THEMES.find((t) => t.id === 'streets').look.details;
+    // Lane counts stay beside the road for now: the review's small-text probe (map-review/views.json) reads the count beside W 135th St.
+    expect(d).toEqual({ bike: look.bike, lanes: { from: 17 } });
+    expect(L('traffic-lanes-label', d).minzoom).toBe(17);
+    expect(L('traffic-lanes-label', d).layout['text-offset']).toEqual([0, 1.15]);
+    for (const t of THEMES.filter((x) => x.id !== 'streets')) expect(t.look?.details, t.id).toBeUndefined();
+  });
+});
+
 describe('traffic labels and credits', () => {
   const tokens = fakeTokens();
   it('a one-lane street says "1 lane", not "1 lanes"', () => {
