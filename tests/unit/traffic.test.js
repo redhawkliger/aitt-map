@@ -66,14 +66,13 @@ describe('traffic-control layer', () => {
   });
   it('a sign with words has one picture, the complete one: no small stop sign or crossbuck without its words', () => {
     for (const kind of ['stop', 'give_way', 'level_crossing']) expect(TRAFFIC_ICONS[kind].close, kind).toBe(true);
-    for (const kind of ['traffic_signals', 'bus', 'bus_quiet', 'mini_roundabout']) expect(TRAFFIC_ICONS[kind].close, kind).toBeUndefined();
+    for (const kind of ['traffic_signals', 'bus', 'mini_roundabout']) expect(TRAFFIC_ICONS[kind].close, kind).toBeUndefined();
     expect(TRAFFIC_ICONS.stop.draw.length).toBe(3); // (canvas, size, colours): no "small" way to draw it
     const said = [];
     const g = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (w) => said.push(w) : () => {}), set: () => true });
-    TRAFFIC_ICONS.stop.draw(g, 24, {}); // its letters are strokes, not type: the word is the icon's own
-    expect(TRAFFIC_ICONS.stop.word).toBe('STOP');
+    TRAFFIC_ICONS.stop.draw(g, 36, {});
     TRAFFIC_ICONS.level_crossing.draw(g, 88, {});
-    expect(said.join(' ')).toBe('CROSS ING RAIL ROAD');
+    expect(said.join(' ')).toBe('STOP CROSS ING RAIL ROAD');
     expect(JSON.stringify(trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-rail').layout['icon-image'])).not.toContain('-s-');
   });
   it('icons keep clear of each other below zoom 17; from 17 every leg has its sign even where they touch', () => {
@@ -124,12 +123,8 @@ describe('road details on a theme that asks for quiet lines (look.details)', () 
     const d = THEMES.find((t) => t.id === 'streets').look.details;
     // Lane counts stay beside the road for now: the review's small-text probe (map-review/views.json) reads the count beside W 135th St.
     expect(d).toMatchObject({ bike: look.bike, lanes: { from: 17 } });
-    expect(Object.keys(d).sort()).toEqual(['bike', 'bus', 'intersections', 'lanes']);
+    expect(Object.keys(d).sort()).toEqual(['bike', 'intersections', 'lanes']);
     expect(L('traffic-lanes-label', d).minzoom).toBe(17);
-    // Bus stops: the small grey outline, and only from zoom 17 (on Day the blue square from 16, as before).
-    expect(L('traffic-bus', d).layout['icon-image']).toBe('tc-bus_quiet-day');
-    expect(L('traffic-bus', d).filter).toEqual(['>=', ['zoom'], 17]);
-    expect(L('traffic-bus').filter).toBeUndefined();
     expect(L('traffic-lanes-label', d).layout['text-offset']).toEqual([0, 1.15]);
     for (const t of THEMES.filter((x) => x.id !== 'streets')) expect(t.look?.details, t.id).toBeUndefined();
   });
