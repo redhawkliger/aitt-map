@@ -1,22 +1,24 @@
 {
- "version": 2,
- "about": "20 checks, 5 points each: full = 5, half = 2.5, zero = 0. A map is as good as its worst view, so each check takes its lowest view. 'code' checks are measured and always come out the same. 'eyes' checks are read twice by separate readers who don't see each other's answer; the lower answer counts.",
+ "version": 3,
+ "about": "22 checks, 5 points each: full = 5, half = 2.5, zero = 0. A map is as good as its worst view, so each check takes its lowest view. 'code' checks are measured and always come out the same. 'eyes' checks are read twice by separate readers who don't see each other's answer; the lower answer counts.",
  "points": 5,
  "pass": {
-  "score": 85,
+  "score": 95,
   "noZero": true,
   "mustBeFull": [
    "U1",
    "Q1",
-   "Q5"
+   "Q5",
+   "Q7",
+   "Q8"
   ],
-  "allTested": true
+  "allTested": true,
+  "why": "The owner's number (Dec 30). Google Maps itself scores 85 on this card. Reach it by making the map better: no check may be loosened to get there."
  },
  "stop": {
-  "rounds": 5,
   "stalledRounds": 2,
-  "stalledGain": 3,
-  "fixesPerRound": 3
+  "fixesPerRound": 3,
+  "why": "No limit on rounds. It stops when it passes, after two rounds in a row with no gain, or when every fault left needs data that isn't free."
  },
  "checks": [
   {
@@ -255,6 +257,40 @@
    "measure": "clean",
    "live": true,
    "full_at": 34
+  },
+  {
+   "id": "Q7",
+   "who": "qaqc",
+   "how": "code",
+   "name": "One signal icon per intersection",
+   "full": "Every signalized intersection in view has exactly one signal icon, never one per approach. A divided road is one intersection",
+   "half": "None has more than one, but up close (street view) one that is signalized has no icon",
+   "zero": "Any intersection has two or more, or an icon stands where there is no signal",
+   "measure": "signals",
+   "complete": [
+    "street"
+   ],
+   "needs": "truth",
+   "live": true,
+   "ownerRule": true,
+   "note": "The owner's rule (Dec 30). Measured, not read: the icons the map really drew, with their places on the ground, against the target's `truth` file. That file comes from OpenStreetMap: highway=traffic_signals on the crossing or on an approach (traffic_signals:direction or the one-way direction gives the crossing it belongs to); crossings of the same two roads within 45 metres are one intersection. See lib/control.mjs."
+  },
+  {
+   "id": "Q8",
+   "who": "qaqc",
+   "how": "code",
+   "name": "Stop signs only on the legs that stop",
+   "full": "Every stop sign stands on a leg the data says stops, within 15 metres of its stop line, and up close (street view) every such leg has its sign",
+   "half": "No sign is wrong, but up close a known stopping leg has none",
+   "zero": "Any stop sign stands on a leg that doesn't stop, or where the data doesn't say",
+   "measure": "stops",
+   "complete": [
+    "street"
+   ],
+   "needs": "truth",
+   "live": true,
+   "ownerRule": true,
+   "note": "The owner's rule (Dec 30). Measured, not read. From OpenStreetMap: highway=stop on a leg is that leg, for traffic going direction=forward or backward (none given: toward the nearest crossing); stop=all is every leg; stop=minor is the leg it is on. highway=stop on the crossing itself without stop=all doesn't say which leg: no sign. Crossings where the data doesn't say are counted in report.md and listed in the truth folder for the owner."
   }
  ],
  "calibration": "Google Maps, at the same two places on December 30, 2026, scores 85 of 100 on the checks that apply to it. That is where the pass line comes from: a map passes when it does at least as well as Google on this card and has nothing at zero."

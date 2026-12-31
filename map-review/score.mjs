@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { load, patch, deltaE, spanWidth, jagged, label } from './lib/pixels.mjs';
+import { compareControl } from './lib/control.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), [target, roundArg] = process.argv.slice(2), round = Number(roundArg);
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')), has = fs.existsSync;
@@ -17,11 +18,15 @@ const base = path.join(process.env.MAP_REVIEW_ROUNDS || path.join(here, 'rounds'
 
 // The ruler stays the same from the first round to the last: a round scored with a changed card can't be compared.
 const lockFile = path.join(base, 'lock.json');
-const lock = crypto.createHash('sha256').update(JSON.stringify([card, t])).digest('hex').slice(0, 16);
+const lock = crypto.createHash('sha256').update(JSON.stringify([card, t, t.truth ? read(path.join(here, t.truth)) : null])).digest('hex').slice(0, 16);
 if (has(lockFile) && read(lockFile).lock !== lock) { console.error('STOP: the scorecard or the views changed since round 0. Put them back, or start again at round 0 in an empty rounds folder.'); process.exit(3); }
 if (!has(lockFile)) fs.writeFileSync(lockFile, JSON.stringify({ lock, at: new Date().toISOString() }));
 
 const facts = has(path.join(dir, 'facts.json')) ? read(path.join(dir, 'facts.json')) : {};
+const truth = t.truth ? read(path.join(here, t.truth)) : null;   // what OpenStreetMap says about signals and stop signs here
+const control = {}, some = (l) => [...new Set(l)].slice(0, 4).join('; ') + (new Set(l).size > 4 ? '; and more' : '');
+for (const v of t.views) { const f = facts[v.id]; if (!truth || !f?.control) continue; const a = f.area.map((x, i) => (i < 2 ? Math.max(x, truth.area[i]) : Math.min(x, truth.area[i])));
+  if (a[0] < a[2] && a[1] < a[3]) control[v.id] = compareControl(truth.places, f.control, a); }
 const pics = {};
 for (const v of t.views) if (has(path.join(dir, `${v.id}.png`))) pics[v.id] = await load(path.join(dir, `${v.id}.png`));
 const inside = (x, y, b) => x >= b[0] && y >= b[1] && x <= b[2] && y <= b[3];
@@ -49,11 +54,15 @@ const measures = {
     return { s: solid ? 0 : stepLow(j.jagged / j.squares, c), say: `${j.jagged} of ${j.squares} squares jagged${solid ? ', and a 3D shape is jagged' : ''}${f?.smoothing === false ? '; edge smoothing is switched off in the map' : ''}`, where: j.where }; },
   text: (v, img, c) => { const sizes = (v.probes.smallText ?? []).map((b) => label(img, b)); if (!sizes.length) return null; const m = sizes.reduce((a, b) => (b.px < a.px ? b : a));
     return { s: m.contrast < c.contrast ? 0 : step(m.px, c), say: `letters ${m.px} px tall, contrast ${r1(m.contrast)} to 1` }; },
+  signals: (v, _i, c) => { const r = control[v.id]; if (!r) return null; const close = c.complete.includes(v.id);
+    return { s: r.many.length || r.strays ? 0 : close && r.none.length ? 1 : 2, say: `${r.signals} signalized intersections in view: ${r.one} with one icon, ${r.many.length} with more${r.many.length ? ` (${some(r.many)})` : ''}, ${r.none.length} with none${r.strays ? `; ${r.strays} icons where there is no signal` : ''}` }; },
+  stops: (v, _i, c) => { const r = control[v.id]; if (!r) return null; const close = c.complete.includes(v.id);
+    return { s: r.wrong ? 0 : close && r.missing.length ? 1 : 2, say: `${r.wrong} signs where the data shows no stopping leg; ${r.matched} of ${r.stops} known stopping legs have their sign${close && r.missing.length ? ` (missing: ${some(r.missing)})` : ''}; ${r.notSaid.length} crossings where the data doesn't say` }; },
   clean: (v, _i, c) => { const f = facts[v.id]; if (!f) return null; return { s: !f.found || f.errors.length || !f.tilesLoaded ? 0 : f.frameMs95 <= c.full_at ? 2 : 1, say: `${f.errors.length} errors, ${f.frameMs95 ?? '?'} ms a frame` }; },
 };
 
 const applies = (c, v) => !c.views || c.views.includes(v.id);
-const usable = card.checks.filter((c) => !c.later && (!t.only || t.only.includes(c.id)) && (c.needs !== 'data' || t.data || target === 'selftest') && !(t.reference && (c.live || c.ownerRule)) && t.views.some((v) => applies(c, v)));
+const usable = card.checks.filter((c) => !c.later && (!t.only || t.only.includes(c.id)) && (c.needs !== 'data' || t.data || target === 'selftest') && (c.needs !== 'truth' || t.truth) && !(t.reference && (c.live || c.ownerRule)) && t.views.some((v) => applies(c, v)));
 const measured = {};
 for (const c of usable.filter((x) => x.how === 'code')) for (const v of t.views) {
   if (!applies(c, v) || (!pics[v.id] && !c.live)) continue;
@@ -87,8 +96,10 @@ const kept = past.filter((p) => p.verdict !== 'UNDO'), best = kept.at(-1) ?? nul
 const fell = best ? rows.filter((r) => { const b = best.rows.find((x) => x.id === r.id); return b && b.s !== null && r.s !== null && r.s < b.s; }).map((r) => r.id) : [];
 const verdict = !best ? 'START' : score > best.score && !fell.length ? 'KEEP' : 'UNDO';
 const gains = [...past, { score, verdict }].slice(1).map((p, i) => (p.verdict === 'UNDO' ? 0 : p.score - (past.slice(0, i + 1).filter((q) => q.verdict !== 'UNDO').at(-1)?.score ?? 0)));
-const stalled = gains.length >= card.stop.stalledRounds && gains.slice(-card.stop.stalledRounds).every((g) => g < card.stop.stalledGain);
-const next = t.reference ? 'REFERENCE' : passed ? 'STOP: passed' : round >= card.stop.rounds ? `STOP: ${card.stop.rounds} rounds used` : stalled ? `STOP: the last ${card.stop.stalledRounds} rounds gained under ${card.stop.stalledGain} points each` : 'GO ON';
+const stalled = gains.length >= card.stop.stalledRounds && gains.slice(-card.stop.stalledRounds).every((g) => g <= 0);
+// what is left: when every fault still open needs data that isn't free, more rounds can't help
+const open = tested.filter((r) => r.s !== 2), onlyData = open.length > 0 && open.every((r) => r.faults?.length && r.faults.every((x) => x.free === 'no'));
+const next = t.reference ? 'REFERENCE' : passed ? 'STOP: passed' : onlyData ? "STOP: what is left needs data that isn't free" : stalled ? `STOP: ${card.stop.stalledRounds} rounds in a row with no gain` : 'GO ON';
 
 const result = { target, round, score, points, most, passed, zeros, must, untested, verdict, fell, next, agreement: twice ? { same: agree, of: twice } : null, rows };
 fs.writeFileSync(path.join(dir, 'score.json'), JSON.stringify(result, null, 1));
@@ -97,6 +108,7 @@ fs.writeFileSync(path.join(dir, 'report.md'), `# ${t.name}: round ${round}
 
 **${score} of 100** (${points} of ${most} points tested; pass is ${card.pass.score}). ${verdict === 'UNDO' ? `Undo this round: ${fell.length ? `${fell.join(', ')} got worse` : 'the score did not rise'}. ` : ''}Next: ${next}.
 ${twice ? `Readers gave the same answer on ${agree} of ${twice} checks; where they differed the lower one counts.\n` : ''}${untested.length ? `Not tested: ${untested.join(', ')}. A map can't pass until every check is tested.\n` : ''}
+${Object.keys(control).length ? `\nNo stop sign is drawn where OpenStreetMap doesn't say which leg stops. In these views:\n${Object.entries(control).map(([v, r]) => `- ${v}: ${r.notSaid.length} crossings${r.notSaid.length && r.notSaid.length < 25 ? ` (${r.notSaid.join('; ')})` : ''}${r.partly.length ? `; one more leg not said at ${r.partly.join('; ')}` : ''}`).join('\n')}\n` : ''}
 | Check | | Result | Why |
 |---|---|---|---|
 ${rows.map((r) => `| ${r.id} ${r.name} | ${r.how === 'code' ? 'measured' : 'read'} | ${word(r.s)}${r.split ? ' (readers differed)' : ''} | ${String(r.say).replaceAll('|', '/')}${r.view ? ` (${r.view})` : ''} |`).join('\n')}

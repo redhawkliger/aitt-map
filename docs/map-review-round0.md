@@ -15,6 +15,9 @@ The card was reworded once during the trial. With the first wording Google score
 such as a name repeated twice, so the card was measuring neatness, not the level of Google. Three checks (C4, C5, U4) were
 reworded and read again, twice, by fresh readers. The scores above use the final wording.
 
+After this trial the owner raised the pass line from 85 to 95 and added two sign rules (Q7, Q8), which need the live map. The
+scores above don't include them. The street picture shows four signals at one intersection, so Q7 starts at zero.
+
 The buildings check (C8, "the tilted view has depth") is parked: the owner asked for the flat map first and buildings after.
 With it, the base map would score 17 and the CrashIQ pane 28.
 

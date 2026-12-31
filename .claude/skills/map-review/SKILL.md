@@ -20,6 +20,9 @@ Plan and reasons: `docs/map-review-prd.md`. Scorecard: `map-review/scorecard.jso
    computer (git ignores them): they are for looking at, not for using.
 4. Say what you'll do in two lines and roughly what a round used last time. Then start.
 5. First time on a computer: `node map-review/selftest.mjs` must print "All passed."
+6. Signals and stop signs (Q7, Q8) are measured against `map-review/truth/hawthorne.json`, made from OpenStreetMap by
+   `map-review/control.mjs`. The map's own icons must carry `kind` (`traffic_signals` or `stop`) and stand at a point, or have those
+   words in the icon's name, or the measuring can't see them. For another place, make its truth file before round 0.
 
 ## A round
 
@@ -43,11 +46,18 @@ In `score-only`, stop after step 4 of round 0.
 
 ## When it stops
 
-It stops when it passes (85 or more, which is Google's own score on this card, nothing at zero, every check tested, and the three musts full), after 5 rounds, or when two
-rounds in a row gain under 3 points. Stopping short is a result, not a failure. Then:
+It stops when one of these is true. There is no limit on the number of rounds.
+
+- It passes: 95 or more, nothing at zero, every check tested, and the five musts full (U1, Q1, Q5, Q7, Q8).
+- Two rounds in a row brought no gain.
+- Every fault left needs data that isn't free.
+
+95 is the owner's number; Google Maps scores 85 on this card. In practice it leaves room for one half-point check. Never loosen a
+check, move a camera or edit a truth file to get there. After each kept round, tell the owner the score in one line.
+Stopping short is a result, not a failure. Then:
 
 1. Show the owner the first and last picture of each view beside the comparison, and the score of each round.
-2. List what is left in three groups: more rounds would help; needs the owner's decision; can't be reached with free data.
+2. List what is left, with the crossings where the data doesn't say which leg stops (`map-review/truth/*-not-said.md`), in three groups: more rounds would help; needs the owner's decision; can't be reached with free data.
 3. Merging, going live, installs and new data wait for the owner's yes. Ask one question.
 
 Report in short, plain sentences. Spell out an abbreviation the first time. Lead with the score.

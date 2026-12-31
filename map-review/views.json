@@ -9,6 +9,7 @@
    "name": "The base map (Day), Hawthorne",
    "base": "https://map.aitransportationtools.com/demo",
    "compare": "google-maps",
+   "truth": "truth/hawthorne.json",
    "views": [
     {
      "id": "corridor",
@@ -194,6 +195,7 @@
    },
    "element": ".pmap",
    "needsAddress": "Fill in url and steps for the page on the branch being reviewed.",
+   "truth": "truth/hawthorne.json",
    "views": [
     {
      "id": "profile",

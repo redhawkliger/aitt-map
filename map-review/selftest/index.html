@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Map review self-test</title>
 <!-- A tiny made-up map with known faults, to prove the measuring code catches them. No map data is downloaded.
-     ?bad=1 : edge smoothing off, view not locked, one picked crash outside the view.  Without it: all three right. -->
+     ?bad=1 : edge smoothing off, view not locked, one picked crash outside the view, a signal on every approach and a stop sign on the leg
+     that doesn't stop.  Without it: all right. -->
 <link rel="stylesheet" href="/maplibre/maplibre-gl.css"><style>html,body,#map{height:100%;margin:0}</style><div id="map"></div>
 <script type="module">
 import * as maplibregl from '/maplibre/maplibre-gl.mjs';
@@ -10,16 +11,21 @@ const at = (e, n) => [C[0] + e / 92400, C[1] + n / 110540];
 const line = (kind, ...p) => ({ type: 'Feature', properties: { kind }, geometry: { type: 'LineString', coordinates: p.map((q) => at(...q)) } });
 const box = (e, n, w, h, top) => ({ type: 'Feature', properties: { top }, geometry: { type: 'Polygon', coordinates: [[at(e, n), at(e + w, n), at(e + w, n + h), at(e, n + h), at(e, n)]] } });
 const dot = (id, e, n) => ({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: at(e, n) } });
+const sign = (kind, e, n) => ({ type: 'Feature', properties: { kind }, geometry: { type: 'Point', coordinates: at(e, n) } });
 const fc = (features) => ({ type: 'geojson', data: { type: 'FeatureCollection', features } });
 const map = new maplibregl.Map({ container: 'map', center: C, zoom: 16, pitch: 55, bearing: -45, attributionControl: false,
   canvasContextAttributes: { antialias: !bad }, dragPan: bad, dragRotate: bad, touchPitch: bad, keyboard: bad,
   style: { version: 8, sources: { roads: fc([line('main', [0, -900], [0, 900]), line('side', [-900, 0], [900, 0])]),
       buildings: fc([box(60, 60, 60, 40, 20), box(-140, 80, 50, 60, 12), box(80, -160, 70, 50, 30), box(-150, -140, 60, 60, 45)]),
+      signs: fc(bad ? [sign('traffic_signals', 0, 14), sign('traffic_signals', 0, -14), sign('traffic_signals', 14, 0), sign('traffic_signals', -14, 0), sign('stop', 100, -12)]
+        : [sign('traffic_signals', 0, 0), sign('stop', 88, 0)]),
       crashes: fc([dot(1, 4, 12), dot(2, -6, -20), dot(3, bad ? 5000 : 10, 40)]) },
     layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#f4f5f7' } },
       { id: 'road', type: 'line', source: 'roads', paint: { 'line-color': '#b9c8d6', 'line-width': ['match', ['get', 'kind'], 'main', 30, 12] } },
       { id: 'buildings', type: 'fill-extrusion', source: 'buildings', paint: { 'fill-extrusion-color': '#5b6672', 'fill-extrusion-height': ['get', 'top'] } },
       { id: 'crashes', type: 'circle', source: 'crashes', paint: { 'circle-radius': 6, 'circle-color': '#e5352b' } }] } });
+const dotImage = { width: 8, height: 8, data: new Uint8Array(256).fill(120) };
+map.on('load', () => { map.addImage('sign', dotImage); map.addLayer({ id: 'signs', type: 'symbol', source: 'signs', layout: { 'icon-image': 'sign', 'icon-allow-overlap': true } }); });
 window.__map = map; window.__mapReview = { data: { source: 'crashes', layer: 'crashes' } };
 map.once('idle', () => { window.__mapIdle = true; });
 </script>

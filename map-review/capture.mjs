@@ -39,6 +39,12 @@ const ask = async (cfg) => {
   for (const f of map.queryRenderedFeatures()) if (f.layer.type === 'symbol' && f.layer.layout?.['text-field']) {
     const s = f.layer.layout['text-size']; if (typeof s === 'number') sizes[f.layer.id] = Math.min(sizes[f.layer.id] ?? 99, Math.round(s * 10) / 10);
   }
+  // which signal and stop icons are on the picture, and where on the ground: by the feature's `kind`, or else by the icon's own name
+  const control = [], b = map.getBounds();
+  for (const f of map.queryRenderedFeatures()) { if (f.layer.type !== 'symbol' || f.geometry.type !== 'Point' || !f.layer.layout?.['icon-image']) continue;
+    const img = String(f.layer.layout['icon-image'].name ?? f.layer.layout['icon-image']), k = f.properties.kind;
+    const kind = k === 'traffic_signals' || k === 'stop' ? k : /traffic[-_]signal/.test(img) ? 'traffic_signals' : /(^|-)stop(-|$)/.test(img) ? 'stop' : null, [lon, lat] = f.geometry.coordinates;
+    if (kind && !control.some((c) => c.kind === kind && Math.abs(c.lon - lon) < 1e-5 && Math.abs(c.lat - lat) < 1e-5)) control.push({ kind, lon, lat }); }
   // time between drawn frames while the map zooms in and out for two seconds
   const z = map.getZoom(), gaps = [];
   let last = performance.now(), going = true;
@@ -50,7 +56,7 @@ const ask = async (cfg) => {
   return { found: true, smoothing: gl ? gl.getContextAttributes().antialias : null, pixelRatio: canvas.width / canvas.clientWidth,
     camera: { zoom: z, pitch: map.getPitch(), bearing: map.getBearing() },
     can: { zoom: on('scrollZoom'), pan: on('dragPan'), turn: on('dragRotate') || on('touchPitch'), keys: on('keyboard') },
-    marks, textSizes: sizes, tilesLoaded: map.areTilesLoaded(), frameMs95: Math.round(gaps[Math.floor(gaps.length * 0.95)] ?? 0) };
+    marks, control, area: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], textSizes: sizes, tilesLoaded: map.areTilesLoaded(), frameMs95: Math.round(gaps[Math.floor(gaps.length * 0.95)] ?? 0) };
 };
 
 const facts = {};
