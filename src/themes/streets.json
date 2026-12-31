@@ -2,10 +2,12 @@
  "id": "streets",
  "name": "Streets",
  "bestFor": "Street-level work: corridors and intersections",
- "about": "Day's colours with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, and footpaths as thin dashed lines.",
+ "about": "Day's colours on a quieter base, with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, footpaths as thin dashed lines, pale water, and names written as street signs write them.",
  "dark": false,
  "effects": {},
  "look": {
+  "buildingEdgeFrom": 16,
+  "boundariesUntil": 15,
   "roads": {
    "widthAt": {
     "major": [
@@ -81,7 +83,7 @@
  "colors": {
   "bg": "#ECEEF0",
   "earth": "#F4F5F7",
-  "water": "#A9CDEE",
+  "water": "#D1DFEA",
   "water-label": "#2A4F6E",
   "park": "#C8E7CA",
   "wood": "#BEDDC1",
@@ -94,7 +96,7 @@
   "aerodrome": "#E6E8EC",
   "runway": "#D3D8DD",
   "pier": "#E1E4E8",
-  "building": "#E3E6EA",
+  "building": "#D2D8DF",
   "building-3d": "#D3D8DD",
   "casing": "#C2C9D0",
   "tunnel": "#E4E7EA",

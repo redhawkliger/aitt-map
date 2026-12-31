@@ -136,13 +136,46 @@ describe('map themes (docs/themes-prd.md)', () => {
     expect(bare.sources.contours).toBeUndefined();
     expect(bare.layers.some((l) => l.source === 'contours' || l.type === 'hillshade')).toBe(false);
   });
+  it('Streets: a quiet base: pale water, buildings that read as shapes, no city limits or building edges where they are only noise', () => {
+    const t = THEMES.find((x) => x.id === 'streets');
+    const s = themeStyle('streets', OPTS);
+    const d = themeStyle('day', OPTS);
+    const L = (id, style = s) => style.layers.find((l) => l.id === id);
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const lum = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
+    // water: a pale blue (blue is still its largest part), far less colourful than Day's, and nearer the land than
+    // the main road is, so the road reads first
+    const water = L('water').paint['fill-color'];
+    expect(water).toBe(t.colors.water);
+    expect(chroma(water)).toBeLessThanOrEqual(32);
+    expect(chroma(water)).toBeLessThan(chroma(L('water', d).paint['fill-color']) / 2);
+    expect(rgb(water)[2]).toBeGreaterThan(rgb(water)[0] + 15);
+    expect(Math.abs(lum(water) - lum(t.colors.earth))).toBeLessThan(30);
+    expect(L('water_river').paint['line-color']).toBe(water);
+    // buildings: as drawn (half see-through on the land) they are a clear step darker than the land, and still pale
+    const drawn = (lum(t.colors.building) + lum(t.colors.earth)) / 2;
+    expect(L('buildings').paint['fill-color']).toBe(t.colors.building);
+    expect(L('buildings').paint['fill-opacity']).toBe(0.5);
+    expect(lum(t.colors.earth) - drawn).toBeGreaterThanOrEqual(12); // CIEDE2000 3.4 on the picture (map-review, check C3)
+    expect(lum(t.colors.earth) - drawn).toBeLessThanOrEqual(20);
+    // by opacity, not minzoom or a missing layer: the layer list stays Day's, and a style swap undoes it
+    expect(L('buildings_outline').paint['line-opacity']).toEqual(['step', ['zoom'], 0, 16, 1]);
+    expect(L('boundaries').paint['line-opacity']).toEqual(['step', ['zoom'], 1, 15, 0]);
+    expect(L('boundaries_country').paint['line-opacity']).toBeUndefined();
+    expect(L('boundaries', d).paint['line-opacity']).toBeUndefined();
+    expect(L('buildings_outline', d).paint['line-opacity']).toBeUndefined();
+    const withLook = (look) => ({ ...t, look: { ...t.look, ...look } });
+    expect(checkTheme(withLook({ boundariesUntil: 'never' })).join()).toContain('boundariesUntil');
+    expect(checkTheme(withLook({ buildingEdgeFrom: 0 })).join()).toContain('buildingEdgeFrom');
+  });
   it('Streets: a copy of Day with tinted main roads and side streets at their real width close up; Day is not touched', () => {
     const t = THEMES.find((x) => x.id === 'streets');
     const dayFile = JSON.parse(readFileSync(new URL('../../src/skins/day.json', import.meta.url), 'utf8'));
     expect(THEMES[0]).toEqual({ ...dayFile, bestFor: 'Everyday professional work' });
-    // Day's colours, but for the main-road tint and the three colours rule 10 does not allow outside Day
+    // Day's colours, but for the main-road tint, the three colours rule 10 does not allow outside Day, and the two
+    // that keep the base quiet under a study road: paler water, and buildings that still read as shapes
     const changed = Object.keys(dayFile.colors).filter((k) => t.colors[k] !== dayFile.colors[k]).sort();
-    expect(changed).toEqual(['label-water', 'poi-blue', 'road-highway', 'road-major', 'water-label']);
+    expect(changed).toEqual(['building', 'label-water', 'poi-blue', 'road-highway', 'road-major', 'water', 'water-label']);
     const s = themeStyle('streets', OPTS);
     const d = themeStyle('day', OPTS);
     const L = (id, style = s) => style.layers.find((l) => l.id === id);

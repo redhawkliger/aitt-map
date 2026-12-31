@@ -10,6 +10,10 @@
  *     "rivers": "#9DBCCB",                                   colour of river and stream lines
  *     "waterlines": { "color", "width", "offsets": [4, 8], "minzoom" }   lines inside the water, along the coast
  *     "buildingsFrom": 15,                                   buildings only from this zoom
+ *     "buildingEdgeFrom": 16,                                the line around buildings only from this zoom: further out a
+ *                                                            block of houses is a mesh of hairlines, and the fill is enough
+ *     "boundariesUntil": 15,                                 state, county and city limits are not drawn from this zoom:
+ *                                                            close up a city limit is a stray dashed line along a street
  *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
  *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "edgeFrom": {class: zoom},
  *                "far": {class: {"color", "until"}},          class: highway | major | link | minor | other
@@ -110,6 +114,7 @@ export function checkTheme(theme) {
   }
   if (PATTERN_ON.built && (look.patterns ?? []).some((p) => p.on === 'built') && !look.built) problems.push('a pattern on "built" needs look.built');
   colour(look.rivers, 'look.rivers');
+  for (const k of ['buildingEdgeFrom', 'boundariesUntil']) if (look[k] !== undefined && !(look[k] > 0 && look[k] <= 22)) problems.push(`look.${k} must be a zoom, like 15`);
   if (look.waterlines) colour(look.waterlines.color ?? '', 'look.waterlines.color');
   if (look.hillshade && look.hillshade !== true) for (const k of ['shadow', 'highlight']) colour(look.hillshade[k], `look.hillshade.${k}`);
   for (const k of ['color', 'index', 'label']) if (look.contours) colour(look.contours[k] ?? '', `look.contours.${k}`);
@@ -203,6 +208,9 @@ function applyLook(style, theme, { contours }) {
   }
   // Done with opacity, not minzoom: when the map swaps styles it does not take a layer's minzoom away again, and Day
   // would then lose its zoomed-out buildings after a visit to this theme.
+  if (look.buildingEdgeFrom) ls = ls.map((l) => (l.id === 'buildings_outline' ? { ...l, paint: { ...l.paint, 'line-opacity': ['step', ['zoom'], 0, look.buildingEdgeFrom, 1] } } : l));
+  // Country borders stay: there the line is the subject.
+  if (look.boundariesUntil) ls = ls.map((l) => (l.id === 'boundaries' ? { ...l, paint: { ...l.paint, 'line-opacity': ['step', ['zoom'], 1, look.boundariesUntil, 0] } } : l));
   if (look.buildingsFrom) ls = ls.map((l) => (l.id === 'buildings' ? { ...l, paint: { ...l.paint, 'fill-opacity': ['step', ['zoom'], 0, look.buildingsFrom, l.paint['fill-opacity'] ?? 1] } } : l));
   // Built-up areas: the zoomed-out land cover, then the residential and commercial blocks.
   if (look.built) {
