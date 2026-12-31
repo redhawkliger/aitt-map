@@ -232,7 +232,7 @@ clarity: roads 1.45x wider, Night contrast raised, building outlines, clearer Da
 One line in the app's package.json (the address of the version; today a local file made by `npm run pack:local`):
 
 ```json
-"@aitt/map": "file:C:/Users/aksha/Workspace/data/aitt-map/pkg/aitt-map-1.0.0.tgz"
+"@aitt/map": "file:../aitt-map/data/pkg/aitt-map-1.0.0.tgz"
 ```
 
 ```js
