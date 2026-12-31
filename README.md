@@ -141,6 +141,44 @@ Map pieces from a hosted file marked `immutable` (ours are) are kept in the visi
 first (`src/kept.js`). Every app that uses this package gets this. A new map has a new address, so an old piece is never
 shown for a new map. Pieces from other files are not kept.
 
+## Load check: does the map open fast?
+
+`scripts/load-check.mjs` opens any web address in real Google Chrome (a visible window, 1440 by 900, graphics card
+on) and times how fast the map opens. It works from the outside: the page is not changed, so the live site is measured
+as it is.
+
+```
+npm run load:check -- https://map.aitransportationtools.com/demo/
+npm run load:check -- A=https://map.aitransportationtools.com/demo/ "B=https://map.aitransportationtools.com/demo/#15/33.9095/-118.3265"
+npm run load:check -- http://localhost:5198/demo/ --runs 3 --dry-run    # tries the script only: no window, numbers are worthless
+```
+
+For each address it makes 15 first visits (a new browser with an empty profile each time) and 15 repeat visits (that
+browser closed and opened again with the same profile), and prints the middle and the slowest value, in milliseconds
+from the start of the page load, next to the limits:
+
+| | First picture | Map can be moved |
+|---|---|---|
+| First visit | 500 | 1000 |
+| Repeat visit | 150 | 500 |
+
+The limits are for the middle value. Any single run over 3000 fails the batch; its network log and a screenshot are
+saved, and the slow step is named.
+
+- **First picture:** the first frame the browser showed with a picture in it: the opening picture, or the live map.
+- **Map can be moved:** short drags are tried one after another from the start; this is the press of the first one that
+  moved the map. A moved map is seen in the web address (`#zoom/lat/lon`), so a page that does not write its view
+  there gives "not seen".
+- **Steps:** page answered (first byte of the page), code started (`jsBootMs`), map file header read
+  (`pmtilesHeaderMs`), first map piece in (`firstTileMs`), first map drawing (`firstRenderMs`). On a repeat visit
+  the map pieces are kept in the browser, so header and piece show "not seen".
+- It stops if Chrome draws in software (SwiftShader), and it does not measure while a film is rendering on the
+  computer (Blender, ffmpeg and the like, or a busy graphics card): a batch with a render in it is thrown away.
+- Raw runs go to `data/load-check/` (not in git). `--summary docs/load-check-baseline.md` writes the table to a file;
+  `--runs 5` changes the number of visits. Exit code 0 is pass, 1 fail, 2 not measured, 3 stopped.
+
+The arithmetic is in `scripts/load-check-math.mjs`, tested by `tests/unit/load-check.test.js`.
+
 ## Your own layers (stage 5 of the US map)
 
 Two ways in, by size.
