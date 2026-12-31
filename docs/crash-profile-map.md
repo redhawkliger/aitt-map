@@ -1,8 +1,8 @@
 # The map behind the CrashIQ crash profile page
 
 Written 2026-12-30. Branch `feat/crash-profile-map` in aitt-map, on this PC only: not pushed, not merged, not
-released, nothing uploaded, the live map site untouched. Package version on the branch: 1.2.0. The commit is named at
-the end of this file.
+released, nothing uploaded, the live map site untouched. Package version on the branch: 1.2.0. The code is commit
+`61c8c44` (`61c8c4430afceb71bdb153b92e442ff3bb42f4b2`); the commit after it only adds this line.
 
 The CrashIQ page is on `feat/profile-options` in redhawkliger/crashiq (read at commit `bf7b7b9`). Nothing in CrashIQ
 was changed; this file says what that page has to set or call.
