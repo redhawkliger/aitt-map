@@ -12,3 +12,6 @@ playwright-report/
 !.dev.vars.example
 .env*
 !.env.example
+
+# map review: pictures and scores stay on this computer (the comparison pictures are other companies' maps)
+map-review/rounds/

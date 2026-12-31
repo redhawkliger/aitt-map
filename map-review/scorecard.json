@@ -1,0 +1,297 @@
+{
+ "version": 3,
+ "about": "22 checks, 5 points each: full = 5, half = 2.5, zero = 0. A map is as good as its worst view, so each check takes its lowest view. 'code' checks are measured and always come out the same. 'eyes' checks are read twice by separate readers who don't see each other's answer; the lower answer counts.",
+ "points": 5,
+ "pass": {
+  "score": 95,
+  "noZero": true,
+  "mustBeFull": [
+   "U1",
+   "Q1",
+   "Q5",
+   "Q7",
+   "Q8"
+  ],
+  "allTested": true,
+  "why": "The owner's number (Dec 30). Google Maps itself scores 85 on this card. Reach it by making the map better: no check may be loosened to get there."
+ },
+ "stop": {
+  "stalledRounds": 2,
+  "fixesPerRound": 3,
+  "why": "No limit on rounds. It stops when it passes, after two rounds in a row with no gain, or when every fault left needs data that isn't free."
+ },
+ "checks": [
+  {
+   "id": "C1",
+   "who": "cartographer",
+   "how": "code",
+   "name": "The main road stands out",
+   "full": "Its color differs from the land by 6 or more (CIEDE2000, a standard measure of how different two colors look), and it is at least 1.5 times as wide as a side street",
+   "half": "It differs by 4 or more",
+   "zero": "Less than 4",
+   "measure": "road",
+   "full_at": 6,
+   "half_at": 4,
+   "ratio": 1.5
+  },
+  {
+   "id": "C2",
+   "who": "cartographer",
+   "how": "code",
+   "name": "Streets are drawn at their real width up close",
+   "full": "At least 80% of the width the comparison map draws at the same scale, main road and side street both",
+   "half": "At least 60%",
+   "zero": "Less",
+   "measure": "width",
+   "full_at": 0.8,
+   "half_at": 0.6,
+   "views": [
+    "street"
+   ]
+  },
+  {
+   "id": "C3",
+   "who": "cartographer",
+   "how": "code",
+   "name": "Buildings read as shapes",
+   "full": "Their color differs from the land by 3 or more",
+   "half": "By 1.5 or more",
+   "zero": "Less, or no buildings drawn",
+   "measure": "building",
+   "full_at": 3,
+   "half_at": 1.5,
+   "views": [
+    "street",
+    "profile"
+   ]
+  },
+  {
+   "id": "C4",
+   "who": "cartographer",
+   "how": "eyes",
+   "name": "Names sit clean",
+   "full": "No name is crossed out by a line, an icon or another name",
+   "half": "1 or 2 names are",
+   "zero": "3 or more are",
+   "note": "Count each name once. Repeats of a name are fine when they are at least 120 pixels apart. Names under a panel or cut by the picture's edge don't count here."
+  },
+  {
+   "id": "C5",
+   "who": "cartographer",
+   "how": "eyes",
+   "name": "Names read like street signs",
+   "full": "Names are shortened the way signs do it (W 135th St) and every main street in view is named",
+   "half": "One of the two is missing: names are spelled out in full, or a main street has no name",
+   "zero": "Both are missing",
+   "note": "A street written with and without its W or E counts as one drawing fault under Q4, not here."
+  },
+  {
+   "id": "C6",
+   "who": "cartographer",
+   "how": "eyes",
+   "name": "Intersections look like intersections",
+   "full": "Rounded corners, crosswalks and stop lines or lanes are drawn at the main signalized intersection",
+   "half": "Rounded corners or crosswalks, not both",
+   "zero": "Only plain strips crossing, or lines that don't match the street",
+   "views": [
+    "street",
+    "profile"
+   ]
+  },
+  {
+   "id": "C7",
+   "who": "cartographer",
+   "how": "eyes",
+   "name": "The base map stays quiet",
+   "full": "Nothing in the base map draws the eye before the study road and the data",
+   "half": "One thing does (name it)",
+   "zero": "Two or more do",
+   "ownerRule": true,
+   "note": "The owner's own rule, stricter than Google or Apple, whose maps are meant to sell places. It is not scored for the comparison map."
+  },
+  {
+   "id": "C8",
+   "later": true,
+   "why_later": "The owner asked for the flat map first and buildings after (Dec 30). Take this line out when buildings start.",
+   "who": "cartographer",
+   "how": "eyes",
+   "name": "The tilted view has depth",
+   "full": "Buildings stand up with a lit and a shaded side, and far things fade",
+   "half": "Buildings stand up, flat color",
+   "zero": "Everything lies flat",
+   "views": [
+    "tilt",
+    "profile"
+   ]
+  },
+  {
+   "id": "U1",
+   "who": "ux",
+   "how": "eyes",
+   "name": "The data is seen first",
+   "full": "A new viewer's eye goes to the crash marks first, and high against low is clear without the legend",
+   "half": "Goes to the marks first, but high against low needs the legend",
+   "zero": "Goes somewhere else first",
+   "needs": "data"
+  },
+  {
+   "id": "U2",
+   "who": "ux",
+   "how": "eyes",
+   "name": "Nothing hides the data",
+   "full": "No mark is covered by a panel, name, column or another mark so that it can't be counted",
+   "half": "1 or 2 spots",
+   "zero": "3 or more spots",
+   "needs": "data"
+  },
+  {
+   "id": "U3",
+   "who": "ux",
+   "how": "code",
+   "name": "Panels stay small",
+   "full": "Panels and buttons on the map cover 15% of it or less",
+   "half": "25% or less",
+   "zero": "More",
+   "measure": "panels",
+   "full_at": 0.15,
+   "half_at": 0.25,
+   "needs": "data"
+  },
+  {
+   "id": "U4",
+   "who": "ux",
+   "how": "eyes",
+   "name": "Labels are whole",
+   "full": "Every place label and panel text is whole: none is under a panel or button, none is cut",
+   "half": "1 or 2 are cut or covered",
+   "zero": "3 or more are",
+   "needs": "data",
+   "note": "Ordinary street names cut by the picture's edge don't count: every map has them. Names of picked or ranked places do."
+  },
+  {
+   "id": "U5",
+   "who": "ux",
+   "how": "code",
+   "name": "The view frames what was picked",
+   "full": "The picked crashes span 50% or more of the map's width or height",
+   "half": "30% or more",
+   "zero": "Less",
+   "measure": "framing",
+   "full_at": 0.5,
+   "half_at": 0.3,
+   "needs": "data"
+  },
+  {
+   "id": "U6",
+   "who": "ux",
+   "how": "code",
+   "name": "The view is locked and tied to the data",
+   "full": "A 3D view stays in 3D: a viewer can zoom but not turn, tilt or drag it away, and every picked crash is inside the view",
+   "half": "Every picked crash is inside, but the view can be turned or dragged",
+   "zero": "A picked crash is outside the view",
+   "measure": "lock",
+   "needs": "data",
+   "live": true
+  },
+  {
+   "id": "Q1",
+   "who": "qaqc",
+   "how": "code",
+   "name": "Edges are smooth",
+   "full": "1% or fewer of the 40-pixel squares that hold slanted edges are jagged, and no 3D shape is",
+   "half": "5% or fewer, and no 3D shape",
+   "zero": "More, or any 3D shape is jagged",
+   "measure": "jagged",
+   "full_at": 0.01,
+   "half_at": 0.05
+  },
+  {
+   "id": "Q2",
+   "who": "qaqc",
+   "how": "code",
+   "name": "The smallest text can be read",
+   "full": "Letters at least 8 pixels tall, and contrast 3.5 to 1 or more measured on the drawn letters (about 4.5 in the style file)",
+   "half": "At least 7 pixels tall, same contrast",
+   "zero": "Smaller or fainter",
+   "measure": "text",
+   "full_at": 8,
+   "half_at": 7,
+   "contrast": 3.5
+  },
+  {
+   "id": "Q3",
+   "who": "qaqc",
+   "how": "eyes",
+   "name": "Traffic symbols are right",
+   "full": "Every sign, signal and stop icon matches the federal sign manual (MUTCD) and can't be taken for another sign",
+   "half": "One is a simplified drawing but can't be mistaken",
+   "zero": "One can be taken for a different sign"
+  },
+  {
+   "id": "Q4",
+   "who": "qaqc",
+   "how": "eyes",
+   "name": "No drawing faults",
+   "full": "No broken, stray, doubled or missing shapes",
+   "half": "1 or 2",
+   "zero": "3 or more"
+  },
+  {
+   "id": "Q5",
+   "who": "qaqc",
+   "how": "eyes",
+   "name": "The map agrees with the numbers and the ground",
+   "full": "Marks and columns stand at the place they are named for, and the counts on the map equal the page's",
+   "half": "A mark is off by less than a street's width",
+   "zero": "A mark stands at the wrong place, or a count differs",
+   "needs": "data"
+  },
+  {
+   "id": "Q6",
+   "who": "qaqc",
+   "how": "code",
+   "name": "It loads clean and moves smoothly",
+   "full": "No errors, every map piece loaded, 95% of frames within 34 ms while zooming (about 30 a second)",
+   "half": "No errors, slower frames",
+   "zero": "An error or a missing piece",
+   "measure": "clean",
+   "live": true,
+   "full_at": 34
+  },
+  {
+   "id": "Q7",
+   "who": "qaqc",
+   "how": "code",
+   "name": "One signal icon per intersection",
+   "full": "Every signalized intersection in view has exactly one signal icon, never one per approach. A divided road is one intersection",
+   "half": "None has more than one, but up close (street view) one that is signalized has no icon",
+   "zero": "Any intersection has two or more, or an icon stands where there is no signal",
+   "measure": "signals",
+   "complete": [
+    "street"
+   ],
+   "needs": "truth",
+   "live": true,
+   "ownerRule": true,
+   "note": "The owner's rule (Dec 30). Measured, not read: the icons the map really drew, with their places on the ground, against the target's `truth` file. That file comes from OpenStreetMap: highway=traffic_signals on the crossing or on an approach (traffic_signals:direction or the one-way direction gives the crossing it belongs to); crossings of the same two roads within 45 metres are one intersection. See lib/control.mjs."
+  },
+  {
+   "id": "Q8",
+   "who": "qaqc",
+   "how": "code",
+   "name": "Stop signs only on the legs that stop",
+   "full": "Every stop sign stands on a leg the data says stops, within 15 metres of its stop line, and up close (street view) every such leg has its sign",
+   "half": "No sign is wrong, but up close a known stopping leg has none",
+   "zero": "Any stop sign stands on a leg that doesn't stop, or where the data doesn't say",
+   "measure": "stops",
+   "complete": [
+    "street"
+   ],
+   "needs": "truth",
+   "live": true,
+   "ownerRule": true,
+   "note": "The owner's rule (Dec 30). Measured, not read. From OpenStreetMap: highway=stop on a leg is that leg, for traffic going direction=forward or backward (none given: toward the nearest crossing); stop=all is every leg; stop=minor is the leg it is on. highway=stop on the crossing itself without stop=all doesn't say which leg: no sign. Crossings where the data doesn't say are counted in report.md and listed in the truth folder for the owner."
+  }
+ ],
+ "calibration": "Google Maps, at the same two places on December 30, 2026, scores 85 of 100 on the checks that apply to it. That is where the pass line comes from: a map passes when it does at least as well as Google on this card and has nothing at zero."
+}
