@@ -213,6 +213,24 @@ An app built with Vite needs one more line in its vite.config.js, or its dev ser
 
 `demo/main.js` is the full example (layer panel, measure bar, search, your own layers).
 
+## Behind a data page: a crash profile (package 1.2.0)
+
+For a page whose subject is its own data. A flat map first; 3D only for columns, and there the view is locked to
+zooming. Everything an app sets or calls, with before and after pictures: [docs/crash-profile-map.md](docs/crash-profile-map.md).
+
+```js
+const map = await createMap({ container, basemapUrl, smooth: true, controls: false,          // smooth: no jagged 3D edges
+  style: (url) => skinStyle('day', { basemapUrl: 'pmtiles://' + url, glyphs, sprite, attribution: ATTRIBUTION, quiet: true }) });
+addDataLayer(map, columnsLayer({ id: 'columns', name: 'Crashes by place', columns: [], visible: false }));
+const view = dataView(map, { padding: 60 });
+view.flat(points);                                           // straight down; pan and zoom
+setLayerData(map, 'columns', columnsData(columns));           // round, solid columns
+view.tilted(columnTops(columns), { bearing: -45 });           // tilted and locked: zoom only, about the middle
+```
+
+The worked example is `demo/profile.html` (made-up crashes on Crenshaw Blvd, Hawthorne). `node scripts/profile-shots.mjs`
+takes its pictures; `tests/e2e/profile.spec.js` checks the lock.
+
 ## Online
 
 How it's hosted for $0 (Cloudflare R2 for the map files, Pages for the demo), with the owner's click-through

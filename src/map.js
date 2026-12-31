@@ -163,15 +163,21 @@ export const FEEL = { wheelZoomRate: 1 / 100, trackpadZoomRate: 1 / 70, fadeDura
 /**
  * @param {{container: HTMLElement, basemapUrl: string, style?: object|((url:string)=>object),
  *          center?: [number,number], zoom?: number, feel?: Partial<typeof FEEL>, hash?: boolean,
- *          controls?: boolean, onStyle?: (map: maplibregl.Map) => void}} opts
+ *          controls?: boolean, onStyle?: (map: maplibregl.Map) => void, smooth?: boolean, pixelRatio?: number,
+ *          pitch?: number, bearing?: number, maxPitch?: number}} opts
  *        hash: keep the view in the web address (#zoom/lat/lon) so a link opens the same place.
+ *        smooth: smooth the edges of solid shapes (4x antialiasing). Lines, dots and names are smooth without it; 3D
+ *        columns and buildings are not, and a tilted view of them looks jagged. It can only be chosen here, when the
+ *        map is made. Off unless asked for: it costs graphics memory, most on a phone.
+ *        pixelRatio: canvas pixels per screen pixel; the screen's own ratio when left out (so a sharp screen gets a
+ *        sharp map). pitch, bearing: the tilt and rotation the map opens with. maxPitch: the most it may tilt (60).
  *        controls: zoom buttons, a compass that resets north, and a scale bar in feet/miles (default true).
  *        onStyle: called once, as soon as layers can be added (before the first tiles arrive), so a data layer
  *        loads alongside the base map instead of after it.
  * @returns {Promise<maplibregl.Map>}
  */
 export async function createMap({ container, basemapUrl, style, center = DEFAULT_CENTER, zoom = DEFAULT_ZOOM,
-  feel = {}, hash = false, controls = true, onStyle }) {
+  feel = {}, hash = false, controls = true, onStyle, smooth = false, pixelRatio, pitch = 0, bearing = 0, maxPitch }) {
   if (!hasWebGL()) {
     showMessage(container, "This browser can't draw the map (WebGL is off)");
     return null;
@@ -182,8 +188,9 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   await warmPieces(absolute, start.center, start.zoom);
   const s = typeof style === 'function' ? style(absolute) : style ?? standInStyle(absolute);
   const f = { ...FEEL, ...feel };
-  const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,
-    attributionControl: { compact: false } });
+  const map = new maplibregl.Map({ container, style: s, center, zoom, pitch, bearing, hash, fadeDuration: f.fadeDuration,
+    attributionControl: { compact: false }, canvasContextAttributes: { antialias: !!smooth },
+    ...(pixelRatio ? { pixelRatio } : {}), ...(maxPitch !== undefined ? { maxPitch } : {}) });
   installPatterns(map); // theme fill patterns are drawn when a style first asks for one
   map.scrollZoom.setWheelZoomRate(f.wheelZoomRate);
   map.scrollZoom.setZoomRate(f.trackpadZoomRate);

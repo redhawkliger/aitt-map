@@ -141,26 +141,64 @@ function widerRoads(l) {
   return { ...l, paint };
 }
 
+// A quiet base for a page whose subject is its own data (crash dots, columns): the base map steps back so the data is
+// the brightest thing on screen. Every base colour moves toward the land colour; label and data colours are not
+// touched, so names stay as readable as before. The land itself goes a shade darker, so white roads show on it
+// without an outline.
+const mix = (a, b, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k)
+  .toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+const QUIET_TOWARD_LAND = { water: 0.5, park: 0.55, wood: 0.55, scrub: 0.55, sand: 0.6, school: 0.7, hospital: 0.7, industrial: 0.6,
+  pedestrian: 0.6, aerodrome: 0.5, runway: 0.3, pier: 0.5, casing: 0.3, rail: 0.35, tunnel: 0.3 };
+function quieter(t) {
+  const land = mix(t('earth'), t('casing'), 0.16);
+  return (slot) => {
+    if (slot === 'bg' || slot === 'earth') return land;
+    if (slot === 'building') return mix(land, t('casing'), 0.13);
+    if (slot === 'building-line') return mix(land, t('casing'), 0.4);
+    if (slot === 'road-highway') return mix(t(slot), t('road-major'), 0.5);
+    return slot in QUIET_TOWARD_LAND ? mix(t(slot), land, QUIET_TOWARD_LAND[slot]) : t(slot);
+  };
+}
+// Layers a quiet base drops (shop icons, one-way arrows) and the zoom from which it draws the small things: outlines
+// of side streets and buildings. Below it a side street is a plain white line; thin outlines on thousands of them
+// shimmer, most of all in a tilted view.
+const QUIET_DROP = ['pois', 'roads_oneway'];
+const QUIET_FROM = 15.5;
+const QUIET_ALLEYS_FROM = 16.5; // alleys, driveways, parking aisles and footpaths
+function quietLayers(ls) {
+  return ls.filter((l) => !QUIET_DROP.includes(l.id)).map((l) => {
+    // Alleys and the like: only once the view is close enough to tell them from streets.
+    if (/^roads_(tunnels_|bridges_)?minor_casing$/.test(l.id)) return { ...l, minzoom: Math.max(QUIET_FROM, l.minzoom ?? 0) };
+    if (/^roads_(tunnels_|bridges_)?(minor_service|other)(_casing)?$/.test(l.id)) return { ...l, minzoom: Math.max(QUIET_ALLEYS_FROM, l.minzoom ?? 0) };
+    if (l.id === 'buildings_outline') return { ...l, minzoom: QUIET_FROM + 0.5 };
+    if (l.id === 'buildings') return { ...l, paint: { ...l.paint, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, QUIET_FROM, 1] } };
+    return l;
+  });
+}
+
 /**
  * The MapLibre style for one variant; every colour comes from the tokens.
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {'night'|'day'|'plan'|'neon'|'matrix'|'ember'|'cyber'|'report'} variant
- * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string, globe?: boolean, buildings3d?: boolean,
+ * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string, globe?: boolean, buildings3d?: boolean, quiet?: boolean,
  *          terrain?: {url: string, attribution?: string, hillshade?: boolean, threeD?: boolean, exaggeration?: number}}} opts
  *        basemapUrl is the full pmtiles:// URL; glyphs and sprite must be absolute URLs.
  *        terrain: ground heights (scripts/get-us-terrain.mjs). url is the full pmtiles:// URL of its pieces list;
  *        hillshade (default on) shades the hills; threeD lifts the ground so a tilted view shows real slopes.
  *        globe: the zoomed-out map is a globe. buildings3d: 3D buildings from zoom 15 in any skin.
+ *        quiet: a subdued base for a page whose subject is its own data: paler water, parks and highways, faint
+ *        buildings, no shop icons. Names keep their colours.
  */
-export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false, stateShields = true }) {
+export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false, stateShields = true, quiet = false }) {
   // `variant` may also be a skin: one JSON file with every colour and the effects (src/skins/, src/style/skin.js).
   const skin = variant && typeof variant === 'object' ? variant : null;
   if (!skin && !VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
-  const t = (slot) => {
+  const asGiven = (slot) => {
     const v = skin ? skin.colors?.[slot] : tokens[`--map-${variant}-${slot}`];
     if (!v) throw new Error(skin ? `Skin "${skin.id}" has no colour "${slot}"` : `Missing map token --map-${variant}-${slot}`);
     return v;
   };
+  const t = quiet ? quieter(asGiven) : asGiven;
   const fx = skin ? { ...skin.effects, dark: !!skin.dark } : { ...EFFECTS[variant], noPois: variant === 'plan' || EFFECTS[variant].noPois };
   const origin = globalThis.location?.origin ?? 'http://localhost';
   let ls = layers('basemap', flavorFrom(t), { lang: 'en' }).map((l) =>
@@ -209,6 +247,7 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
         } },
     ]);
   }
+  if (quiet) ls = quietLayers(ls);
   // A soft glow under the chosen roads, like light on wet asphalt (night) or neon tubes (neon).
   for (const [id, opacity, k, slot = 'glow'] of fx.glow ?? []) {
     const road = ls.find((l) => l.id === id);
@@ -250,6 +289,9 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
     layers: ls,
     ...(terrain?.threeD ? { terrain: { source: 'terrain-3d', exaggeration: terrain.exaggeration ?? 1 } } : {}),
     ...(globe ? { projection: { type: 'globe' } } : {}),
+    // A tilted quiet map fades toward the far edge, so the distance is calm instead of a mesh of thin lines.
+    ...(quiet && !night ? { sky: { 'sky-color': t('sky'), 'horizon-color': t('earth'), 'fog-color': t('earth'),
+      'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.8, 'fog-ground-blend': 0.35 } } : {}),
     ...(night ? {
       sky: { 'sky-color': t('sky'), 'horizon-color': t('haze'), 'fog-color': t('haze'),
         'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 },

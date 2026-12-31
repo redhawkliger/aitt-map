@@ -1,6 +1,6 @@
 {
   "name": "@aitt/map",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "The map for AI Transportation Tools apps: US basemap, search, layers, your own layers, measure, terrain",
   "type": "module",
   "exports": {

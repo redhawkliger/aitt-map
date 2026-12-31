@@ -101,6 +101,6 @@ export default defineConfig({
   plugins: [serveData(), openingView(), previewHeaders()],
   // data/ holds hundreds of thousands of large files; watching it for edits freezes the dev server.
   server: { watch: { ignored: ['**/data/**'] } },
-  build: { rollupOptions: { input: { demo: 'demo/index.html', sim: 'demo/sim.html', editor: 'demo/editor.html' } } },
+  build: { rollupOptions: { input: { demo: 'demo/index.html', sim: 'demo/sim.html', editor: 'demo/editor.html', profile: 'demo/profile.html' } } },
   test: { include: ['tests/unit/**/*.test.js'] },
 });

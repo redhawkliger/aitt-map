@@ -19,7 +19,9 @@ const V1 = ['ATTRIBUTION', 'BROWSER_LIMIT', 'DEFAULT_CENTER', 'DEFAULT_ZOOM', 'F
   // added with the route shields
   'shieldSvg', 'shieldKind', 'shieldStats', 'SHIELD_KINDS',
   // added with the faster first view
-  'viewFromHash'];
+  'viewFromHash',
+  // added for pages that show their own data on the map (a crash profile): round 3D columns, and the camera for them
+  'columnsLayer', 'columnsData', 'columnRing', 'columnTops', 'COLUMN_SIDES', 'dataView', 'fitView'];
 
 describe('the shared package, version 1', () => {
   it('exports exactly the public functions of version 1', () => {
