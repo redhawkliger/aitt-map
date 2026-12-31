@@ -1,8 +1,9 @@
 // Traffic controls the way a traffic engineer reads a map, worked out from OpenStreetMap:
 //   signals     one mark per intersection, at its middle. OpenStreetMap often has one signal point per approach, or
 //               one per carriageway of a divided road; those are all the same intersection.
-//   stop, yield only on the leg that has to stop, where OpenStreetMap put the sign (the stop line). An all-way stop
-//               gets a sign on every leg. Where the data does not say which leg stops, no sign is drawn and the place
+//   stop, yield only on the leg that has to stop, where OpenStreetMap put the sign (the stop line), and beside the
+//               street as a real sign is: on the right of the traffic it stops (STOP_SIDE). The signs of one
+//               intersection then stand apart instead of on each other. An all-way stop gets a sign on every leg. Where the data does not say which leg stops, no sign is drawn and the place
 //               goes on a list: nothing is guessed. An all-way stop also gets one sign for its middle (mid: 1), which
 //               the map shows in place of the leg signs while they are too close together to tell apart.
 //   crossbucks  one per rail crossing: OpenStreetMap has a point per track and per carriageway.
@@ -18,6 +19,7 @@ export const STOP_REACH = 60; // metres from a stop sign to the intersection it 
 export const UNSURE = 10; // metres: a sign with no direction, this close to half way between two intersections, is for neither
 const ALL = new Set(['all', '4way', 'all_way']);
 export const STOP_LINE = 8; // metres back from the middle of an all-way stop, for a leg whose sign is not in the data
+export const STOP_SIDE = 7; // metres from a street's middle line to its sign, on the right of the traffic that stops: the kerb of a side street, and a little
 export const MID_REACH = 12; // metres: the one sign for the middle of an all-way stop is never further than this from a leg's sign
 export const SAME_CROSSING = 30; // metres: rail crossing points this close are one crossing
 
@@ -74,6 +76,14 @@ export function walk(g, id, way, pos, dir, reach, visit) {
   return null;
 }
 
+/** The place `side` metres to the right of someone at `at` heading for `toward` ([lon, lat] each). */
+export function beside(at, toward, side = STOP_SIDE) {
+  const kx = K * Math.cos((at[1] * Math.PI) / 180);
+  const u = [(toward[0] - at[0]) * kx, (toward[1] - at[1]) * K]; const len = Math.hypot(u[0], u[1]);
+  if (!len) return at;
+  return [at[0] + ((u[1] / len) * side) / kx, at[1] - ((u[0] / len) * side) / K];
+}
+
 // The junction a sign or signal point on an approach is for: ahead of the traffic it faces when the data says which
 // way that is (a direction tag, a one-way street), else the nearer one.
 function junctionFor(g, id, tags, reach) {
@@ -84,8 +94,9 @@ function junctionFor(g, id, tags, reach) {
     const only = said === 'forward' ? 1 : said === 'backward' ? -1 : w.oneway || 0;
     for (const dir of [1, -1]) {
       if (only && dir !== only) continue;
-      const hit = walk(g, id, way, pos, dir, reach, (n) => crossing(g, n));
-      if (hit) found.push(hit);
+      let next; // the first point on the way there: which way the traffic it is for is heading
+      const hit = walk(g, id, way, pos, dir, reach, (n) => { next ??= n; return crossing(g, n); });
+      if (hit) found.push({ ...hit, next });
     }
   }
   found.sort((a, b) => a.dist - b.dist);
@@ -154,8 +165,9 @@ export function controls(g, points) {
     if (s.kind === 'stop' && ALL.has(s.tags.stop)) allWay.add(j.id);
     if (j.unsure) { atJunction.push(s); continue; } // half way between two crossings, no direction: it doesn't say which
     served.add(j.id);
-    point(g.coord(s.id), { kind: s.kind, ...(ALL.has(s.tags.stop) ? { allway: 1 } : {}) });
-    signed.set(s.id, { kind: s.kind, junction: j.id, feature: features.at(-1) });
+    // The sign stands beside its street, on the right of the traffic heading for the junction.
+    point(beside(g.coord(s.id), g.coord(j.next)), { kind: s.kind, ...(ALL.has(s.tags.stop) ? { allway: 1 } : {}) });
+    signed.set(s.id, { kind: s.kind, junction: j.id, feature: features.at(-1), line: g.coord(s.id) });
     counts[s.kind === 'stop' ? 'stopSigns' : 'yieldSigns']++;
   }
   // A sign mapped on the junction itself. If the legs there carry their own signs, those say it all. Otherwise the
@@ -199,14 +211,21 @@ export function controls(g, points) {
     }
     for (const leg of legs) {
       if (leg.has || leg.inside) continue;
-      // along the leg, STOP_LINE metres out (half way on a very short leg)
-      let left = Math.min(STOP_LINE, leg.length / 2); let spot = leg.line[1];
+      // along the leg, STOP_LINE metres out. On a very short leg half way, but no nearer than STOP_SIDE (or the leg's
+      // end): the sign of the next leg round stands STOP_SIDE out from the middle too, and nearer they would touch.
+      let left = Math.min(STOP_LINE, Math.max(leg.length / 2, Math.min(STOP_SIDE, leg.length))); let spot = leg.line[1]; let toward = leg.line[0];
       for (let i = 1; i < leg.line.length; i++) {
-        const d = metres(leg.line[i - 1], leg.line[i]);
-        if (d >= left) { const k = d ? left / d : 0; spot = [0, 1].map((q) => leg.line[i - 1][q] + (leg.line[i][q] - leg.line[i - 1][q]) * k); break; }
+        const d = metres(leg.line[i - 1], leg.line[i]); toward = leg.line[i - 1];
+        if (d >= left) { const k = d ? left / d : 0; spot = [0, 1].map((q) => leg.line[i - 1][q] + (leg.line[i][q] - leg.line[i - 1][q]) * k); left = 0; break; }
         left -= d; spot = leg.line[i];
       }
-      point(spot, { kind: 'stop', allway: 1, est: 1 });
+      // The street forks or changes before the stop line's distance (its pieces are followed no further), yet no
+      // crossing is that near: the sign stands as far out as on any leg, straight on from the last piece.
+      if (left > 0 && leg.length === Infinity) {
+        const n = leg.line.length; const d = metres(leg.line[n - 2], leg.line[n - 1]);
+        if (d) { toward = leg.line[n - 1]; spot = [0, 1].map((q) => leg.line[n - 1][q] + ((leg.line[n - 1][q] - leg.line[n - 2][q]) * left) / d); }
+      }
+      point(beside(spot, toward), { kind: 'stop', allway: 1, est: 1 }); // beside the stop line, on the right of the traffic arriving
       part.get(j).signs.push(spot);
       counts.stopSigns++; counts.stopSignsWorkedOut++;
     }
@@ -214,11 +233,11 @@ export function controls(g, points) {
   // Every sign of an all-way stop says so, and the intersection gets one more sign for its middle. The map shows that
   // one while the leg signs, a few metres apart, would pile up, and the leg signs once there is room. It stands at the
   // middle when a leg's sign is within MID_REACH of it; else (a wide intersection, signs set far back) where the
-  // nearest leg's sign is, so it is never drawn where no leg stops.
+  // nearest leg's stop line is, so it is never drawn where no leg stops. (Measured on the street's middle line.)
   for (const s of signed.values()) {
     if (s.kind !== 'stop' || !part.has(s.junction)) continue;
     s.feature.properties.allway = 1;
-    part.get(s.junction).signs.push(s.feature.geometry.coordinates);
+    part.get(s.junction).signs.push(s.line);
   }
   for (const p of new Set(part.values())) {
     if (!p.signs.length) continue;

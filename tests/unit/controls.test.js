@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { controls, graphOf, metres, degree, railCrossings, MID_REACH, intersections, CORNER } from '../../scripts/controls.mjs';
+import { controls, graphOf, metres, degree, railCrossings, MID_REACH, STOP_SIDE, beside, intersections, CORNER } from '../../scripts/controls.mjs';
 
 // A hand-made street grid. One degree of latitude is 111,320 m; near the equator so is one of longitude.
 const m = (x, y) => [x / 111320, y / 111320];
@@ -54,10 +54,14 @@ describe('signals: one mark per intersection', () => {
 });
 
 describe('stop signs: only the leg that stops', () => {
-  it('a two-way stop: signs on the side street only, at its stop lines; none on the main street', () => {
+  // A sign stands beside its street, 7 m to the right of the traffic it stops: heading north that is east.
+  it('a two-way stop: signs on the side street only, at its stop lines, each on the right of its traffic; none on the main street', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [31, 41].map((id) => ({ id, kind: 'stop', tags: {} })));
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[0, -12], [0, 12]]);
+    expect(STOP_SIDE).toBe(7);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-7, 12], [7, -12]]); // northbound: east of the street; southbound: west
+    expect(at({ geometry: { coordinates: beside(m(0, -12), m(0, 0)) } })).toEqual([7, -12]);
+    expect(beside(m(3, 4), m(3, 4))).toEqual(m(3, 4)); // nowhere to head for: it stays
     expect(r.unknown).toEqual([]);
     expect(r.counts.stopSigns).toBe(2);
   });
@@ -77,27 +81,52 @@ describe('stop signs: only the leg that stops', () => {
   it('a stop on the junction is not listed when its legs carry their own signs', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: {} }, { id: 31, kind: 'stop', tags: {} }]);
-    expect(kinds(r, 'stop').map(at)).toEqual([[0, -12]]);
+    expect(kinds(r, 'stop').map(at)).toEqual([[7, -12]]);
     expect(r.unknown).toEqual([]);
   });
   it('an all-way stop mapped on the junction: a sign on every leg, a stop-line back', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [0, -8], [0, 8], [8, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-7, 8], [-8, -7], [7, -8], [8, 7]]);
     expect(kinds(r, 'stop').every((f) => f.properties.est === 1 && f.properties.allway === 1)).toBe(true);
     expect(r.counts).toMatchObject({ allWayStops: 1, stopSigns: 4, stopSignsWorkedOut: 4 });
   });
   it('an all-way stop with two legs mapped: those keep their place, the other two are added', () => {
     const { coords, ways } = cross();
     const r = controls(graphOf(ways, coords), [{ id: 31, kind: 'stop', tags: { stop: 'all' } }, { id: 41, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [0, -12], [0, 12], [8, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-7, 12], [-8, -7], [7, -12], [8, 7]]);
     expect(kinds(r, 'stop').filter((f) => f.properties.est)).toHaveLength(2);
   });
   it('an all-way stop: no sign on a one-way street that only leaves', () => {
     const { coords, ways } = cross();
     ways[1] = { refs: [1, 41, 40], oneway: 1, name: 'Side St' }; // leaves northward; nothing arrives from the south
     const r = controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]);
-    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, 0], [8, 0]]);
+    expect(kinds(r, 'stop').map(at).sort()).toEqual([[-8, -7], [8, 7]]);
+  });
+  it('the signs of one intersection stand apart (a 24 px sign is 12 m wide at zoom 17), each within 15 m of its stop line on the middle line', () => {
+    const { coords, ways } = cross();
+    ways[1] = { refs: [30, 31, 1], name: 'Side St' }; delete coords[40]; delete coords[41]; // a T: three legs, as at Ardath Avenue
+    for (const points of [[{ id: 1, kind: 'stop', tags: { stop: 'all' } }], [11, 21, 31].map((id) => ({ id, kind: 'stop', tags: { stop: 'all' } }))]) {
+      const signs = kinds(controls(graphOf(ways, coords), points), 'stop').map(at);
+      expect(signs).toHaveLength(3);
+      for (const a of signs) for (const b of signs) if (a !== b) expect(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])), `${a} and ${b}`).toBeGreaterThanOrEqual(14);
+      const back = points.length === 1 ? 8 : 12;
+      for (const line of [[-back, 0], [back, 0], [0, -back]]) expect(Math.min(...signs.map((p) => Math.hypot(p[0] - line[0], p[1] - line[1])))).toBeLessThanOrEqual(STOP_SIDE);
+    }
+  });
+  it('a leg whose street forks 5 m out (two pieces of the same street, no crossing): its sign is still 8 m out, straight on', () => {
+    const { coords, ways } = cross();
+    coords[21] = m(5, 0); coords[22] = m(60, 40); ways[0] = { refs: [10, 11, 1, 21], name: 'Main St' };
+    ways.push({ refs: [21, 20], name: 'Main St' }, { refs: [21, 22], name: 'Main St' }); // Main St forks at 5 m: three pieces, one street
+    const signs = kinds(controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]), 'stop').map(at);
+    expect(signs.sort()).toEqual([[-7, 8], [-8, -7], [7, -8], [8, 7]]);
+  });
+  it('a leg only 10 m long (the next crossing is that near): its sign is 7 m out, not half way, so it clears the sign of the next leg round', () => {
+    const { coords, ways } = cross();
+    coords[21] = m(10, 0); coords[50] = m(10, -50); coords[51] = m(10, 50); ways.push({ refs: [50, 21, 51], name: 'Alley' }); // crosses Main St 10 m east
+    const signs = kinds(controls(graphOf(ways, coords), [{ id: 1, kind: 'stop', tags: { stop: 'all' } }]), 'stop').map(at);
+    expect(signs.sort()).toEqual([[-7, 8], [-8, -7], [7, -8], [7, 7]]); // the east leg's: 7 m out (half way would be 5), 7 m to the right
+    for (const a of signs) for (const b of signs) if (a !== b) expect(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]))).toBeGreaterThanOrEqual(14);
   });
   it('a stop sign that is not for a street intersection is not drawn: a car park exit, or far from any crossing', () => {
     const { coords, ways } = cross();
