@@ -13,7 +13,11 @@
  *     "hillshade": true | { "strength": 0.15, "shadow", "highlight" }   shade the hills when ground heights are given
  *     "roads": { "edge": {class: colour}, "edgeWidth": {class: k}, "width": {class: k}, "edgeFrom": {class: zoom},
  *                "far": {class: {"color", "until"}},          class: highway | major | link | minor | other
- *                "widthAt": {class: [[16, 11], [17, 22]]} },  from the first zoom listed, the road is this many px wide
+ *                "widthAt": {class: [[16, 11], [17, 22]]},    from the first zoom listed, the road is this many px wide
+ *                "round": true,                               round ends and corners
+ *                "paths": {"color", "width", "dash": [3, 3], "from": 16, "hide": ["sidewalk", "crossing"]} },
+ *                                                             footpaths and trails as one thin dashed line, so they cannot be
+ *                                                             taken for a street; "hide" lists the kinds not drawn at all
  *     "patterns": [{ "on": "water|park|buildings|built", "kind": "hatch|rule45|dots", "ink": "#1A1A1A", "minzoom": 11, "until": 15 }],
  *     "outline": { "water": { "color", "width" } },          a shoreline
  *     "labels": { "placeCaps": true, "haloWidth": 2 },
@@ -74,6 +78,12 @@ export function checkTheme(theme) {
     const ok = Array.isArray(v) && v.length > 0 && v.every((p, i) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && n >= 0) && (i === 0 || p[0] > v[i - 1][0]));
     if (!ok) problems.push(`look.roads.widthAt.${k} must be [[zoom, px], ...] with rising zooms`);
   }
+  if (roads.paths) {
+    colour(roads.paths.color ?? '', 'look.roads.paths.color');
+    if (!(roads.paths.width > 0)) problems.push('look.roads.paths.width must be a number above 0');
+    if (roads.paths.dash !== undefined && !(Array.isArray(roads.paths.dash) && roads.paths.dash.length >= 2 && roads.paths.dash.every((n) => typeof n === 'number' && n >= 0))) problems.push('look.roads.paths.dash must be numbers, like [3, 3]');
+    if (roads.paths.hide !== undefined && !(Array.isArray(roads.paths.hide) && roads.paths.hide.every((k) => typeof k === 'string' && k))) problems.push('look.roads.paths.hide must be a list of path kinds, like ["sidewalk", "crossing"]');
+  }
   for (const p of look.patterns ?? []) {
     if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park, buildings or built`);
     if (!PATTERN_KINDS.includes(p.kind)) problems.push(`pattern kind "${p.kind}" is not one of ${PATTERN_KINDS.join(', ')}`);
@@ -116,6 +126,7 @@ function widthFrom(expr, stops) {
   for (let i = 3; i + 1 < expr.length; i += 2) if (expr[i] < stops[0][0]) kept.push(expr[i], expr[i + 1]);
   return [...expr.slice(0, 3), ...kept, ...stops.flat()];
 }
+const PATH_LAYER = /^roads_(tunnels_|bridges_)?other(_casing)?$/; // footpaths, sidewalks, crossings, bike paths, trails
 const deep = (v, f) => (Array.isArray(v) ? v.map((x) => deep(x, f)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, f)])) : f(v));
 
 function restyleRoad(l, roads) {
@@ -125,6 +136,15 @@ function restyleRoad(l, roads) {
   const paint = { ...l.paint };
   const layout = { ...l.layout };
   const casing = /casing/.test(l.id);
+  // Footpaths: one thin dashed line and no edge, whatever the street classes are given. Drawn as wide white strips
+  // with an edge they read as streets. By opacity, not minzoom (see buildingsFrom).
+  if (roads.paths && PATH_LAYER.test(l.id)) {
+    const p = roads.paths;
+    if (casing) return { ...l, paint: { ...paint, 'line-opacity': 0 } };
+    const filter = p.hide?.length && l.filter?.[0] === 'all' ? [...l.filter, ['!in', 'kind_detail', ...p.hide]] : l.filter;
+    return { ...l, filter, paint: { ...paint, 'line-color': p.color, 'line-width': p.width, 'line-opacity': p.from ? ['step', ['zoom'], 0, p.from, 1] : 1,
+      ...(p.dash ? { 'line-dasharray': p.dash } : {}) }, layout: { ...layout, 'line-cap': 'butt', 'line-join': 'round' } };
+  }
   if (casing) {
     if (roads.edge?.[cls]) paint['line-color'] = roads.edge[cls];
     paint['line-width'] = scale(paint['line-width'], roads.edgeWidth?.[cls]);
@@ -137,7 +157,8 @@ function restyleRoad(l, roads) {
     // Zoomed out, before the edges are drawn, a paper-coloured road would vanish: it is one ink line until then.
     if (far && !/tunnels|bridges/.test(l.id)) paint['line-color'] = ['step', ['zoom'], far.color, far.until, paint['line-color']];
   }
-  if (roads.round) Object.assign(layout, { 'line-cap': 'round', 'line-join': 'round' });
+  // A bridge's edge keeps its square end: a round one would draw an arc across the road the bridge carries.
+  if (roads.round) Object.assign(layout, { 'line-cap': casing && /bridges/.test(l.id) ? 'butt' : 'round', 'line-join': 'round' });
   for (const k of Object.keys(paint)) if (paint[k] === undefined) delete paint[k];
   return { ...l, paint, ...(Object.keys(layout).length ? { layout } : {}) };
 }

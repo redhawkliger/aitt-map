@@ -2,7 +2,7 @@
  "id": "streets",
  "name": "Streets",
  "bestFor": "Street-level work: corridors and intersections",
- "about": "Day's colours with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16.",
+ "about": "Day's colours with streets drawn for close work: main roads in a soft stone tint, side streets at their real width from zoom 16, round corners, and footpaths as thin dashed lines.",
  "dark": false,
  "effects": {},
  "look": {
@@ -51,6 +51,20 @@
       20,
       160
      ]
+    ]
+   },
+   "round": true,
+   "paths": {
+    "color": "#B4BBC3",
+    "width": 1,
+    "dash": [
+     3,
+     3
+    ],
+    "from": 16,
+    "hide": [
+     "sidewalk",
+     "crossing"
     ]
    }
   }

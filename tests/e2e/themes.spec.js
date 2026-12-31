@@ -145,7 +145,7 @@ test('route shields keep clear of crash dots on every theme, and move to a clear
   });
   const add = (shieldsAvoid) => page.evaluate((shieldsAvoid) => window.__data.add({ id: 't', name: 'Test crashes', shieldsAvoid, radius: { by: 'severity', range: [1, 5], px: [4, 9] },
     data: { type: 'FeatureCollection', features: window.__dots.map((p, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { severity: 1 + (i % 5) } })) } }), shieldsAvoid);
-  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'topo', 'streets']) {
+  for (const id of ['day', 'grayscale', 'planning', 'newspaper', 'streets', 'topo']) {
     await page.goto('about:blank');
     await page.goto(SAN_JOSE.replace('#', `&theme=${id}#`));
     await ready(page);

@@ -167,6 +167,33 @@ describe('map themes (docs/themes-prd.md)', () => {
     expect(checkTheme({ ...t, look: { roads: { widthAt: { minor: [[17, 20], [16, 10]] } } } }).join(' ')).toContain('rising zooms');
     expect(checkTheme({ ...t, look: { roads: { widthAt: { street: [[16, 10]] } } } }).join(' ')).toContain('not a road class');
   });
+  it('Streets: footpaths cannot be taken for a street, sidewalks and crossings are not drawn, and streets have round corners', () => {
+    const t = THEMES.find((x) => x.id === 'streets');
+    const s = themeStyle('streets', OPTS);
+    const d = themeStyle('day', OPTS);
+    const L = (id, style = s) => style.layers.find((l) => l.id === id);
+    // Day draws them as white strips that widen with zoom; here one thin grey dashed line, from zoom 16
+    expect(L('roads_other', d).paint['line-color']).toBe('#FFFFFF');
+    for (const id of ['roads_other', 'roads_bridges_other', 'roads_tunnels_other']) {
+      expect(L(id).paint, id).toMatchObject({ 'line-color': '#B4BBC3', 'line-width': 1, 'line-dasharray': [3, 3], 'line-opacity': ['step', ['zoom'], 0, 16, 1] });
+      expect(L(id).filter.at(-1), id).toEqual(['!in', 'kind_detail', 'sidewalk', 'crossing']);
+      expect(L(id).filter.slice(0, -1), id).toEqual(L(id, d).filter);
+      expect(L(id).layout['line-cap'], id).toBe('butt'); // round ends would close the gaps of a 1 px dashed line
+    }
+    expect(chroma('#B4BBC3')).toBeLessThanOrEqual(32);
+    // no edge beside a footpath or a footbridge: the edge is what made them look like streets
+    for (const id of ['roads_bridges_other_casing', 'roads_tunnels_other_casing']) expect(L(id).paint['line-opacity'], id).toBe(0);
+    // streets: round ends and corners; a bridge's edge keeps its square end
+    for (const id of ['roads_minor', 'roads_major', 'roads_minor_service', 'roads_link', 'roads_highway', 'roads_minor_casing', 'roads_major_casing_late', 'roads_bridges_major']) {
+      expect(L(id).layout, id).toMatchObject({ 'line-cap': 'round', 'line-join': 'round' });
+    }
+    for (const id of ['roads_bridges_major_casing', 'roads_bridges_minor_casing']) expect(L(id).layout, id).toMatchObject({ 'line-cap': 'butt', 'line-join': 'round' });
+    for (const id of ['roads_minor', 'roads_major']) expect(L(id, d).layout?.['line-join'], id).toBeUndefined(); // Day as it was
+    // alleys and parking aisles are streets, not paths
+    expect(L('roads_minor_service').paint['line-color']).toBe('#FFFFFF');
+    const bad = checkTheme({ ...t, look: { roads: { paths: { color: 'grey', width: 0, dash: [3], hide: 'sidewalk' } } } }).join(' | ');
+    for (const part of ['look.roads.paths.color', 'look.roads.paths.width', 'look.roads.paths.dash', 'look.roads.paths.hide']) expect(bad).toContain(part);
+  });
   it('a broken theme file is caught in plain words', () => {
     const bad = { ...THEMES[3], look: { rivers: 'blue', patterns: [{ on: 'sky', kind: 'zigzag', ink: 'black', minzoom: 3 }], roads: { edge: { motorway: '#000000' } } } };
     const p = checkTheme(bad).join(' | ');
