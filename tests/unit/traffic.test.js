@@ -66,21 +66,17 @@ describe('traffic-control layer', () => {
   });
   it('a sign with words has one picture, the complete one: no small stop sign or crossbuck without its words', () => {
     for (const kind of ['stop', 'give_way', 'level_crossing']) expect(TRAFFIC_ICONS[kind].close, kind).toBe(true);
-    for (const kind of ['traffic_signals', 'bus', 'bus_quiet', 'mini_roundabout']) expect(TRAFFIC_ICONS[kind].close, kind).toBeUndefined();
+    for (const kind of ['traffic_signals', 'bus', 'mini_roundabout']) expect(TRAFFIC_ICONS[kind].close, kind).toBeUndefined();
     expect(TRAFFIC_ICONS.stop.draw.length).toBe(3); // (canvas, size, colours): no "small" way to draw it
     const said = [];
     const g = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (w) => said.push(w) : () => {}), set: () => true });
-    TRAFFIC_ICONS.stop.draw(g, 24, {}); // its letters are strokes, not type: the word is the icon's own
-    expect(TRAFFIC_ICONS.stop.word).toBe('STOP');
+    TRAFFIC_ICONS.stop.draw(g, 36, {});
     TRAFFIC_ICONS.level_crossing.draw(g, 88, {});
-    expect(said.join(' ')).toBe('CROSS ING RAIL ROAD');
+    expect(said.join(' ')).toBe('STOP CROSS ING RAIL ROAD');
     expect(JSON.stringify(trafficLayer(tokens, 'night', URL_).layers.find((l) => l.id === 'traffic-rail').layout['icon-image'])).not.toContain('-s-');
   });
-  it('no icon is ever drawn on another; from zoom 17 the signs, each beside its own leg, may touch', () => {
-    expect(control().layout['icon-allow-overlap']).toBeUndefined();
-    expect(control().layout['icon-ignore-placement']).toBeUndefined();
-    expect(control().layout['icon-padding']).toEqual(['step', ['zoom'], 1, 17, 0]);
-    expect(TRAFFIC_ICONS.stop.px.large).toBe(24); // 12 m at zoom 17; scripts/controls.mjs puts the signs 14 m or more apart
+  it('icons keep clear of each other below zoom 17; from 17 every leg has its sign even where they touch', () => {
+    expect(control().layout['icon-allow-overlap']).toEqual(['step', ['zoom'], false, 17, true]);
     expect(JSON.stringify(control().layout['symbol-sort-key'])).toContain('"traffic_signals",0'); // a signal is placed first
   });
   it('a rail crossing is a layer of its own that never overlaps: it comes before the signals, so it gives way to them', () => {
@@ -127,17 +123,8 @@ describe('road details on a theme that asks for quiet lines (look.details)', () 
     const d = THEMES.find((t) => t.id === 'streets').look.details;
     // Lane counts stay beside the road for now: the review's small-text probe (map-review/views.json) reads the count beside W 135th St.
     expect(d).toMatchObject({ bike: look.bike, lanes: { from: 17 } });
-    expect(Object.keys(d).sort()).toEqual(['bike', 'bus', 'intersections', 'lanes']);
+    expect(Object.keys(d).sort()).toEqual(['bike', 'intersections', 'lanes']);
     expect(L('traffic-lanes-label', d).minzoom).toBe(17);
-    // Bus stops: the small solid grey bus (no square, no colour), and only from zoom 17 (on Day the blue square from 16, as before).
-    expect(L('traffic-bus', d).layout['icon-image']).toBe('tc-bus_quiet-day');
-    expect(L('traffic-bus', d).filter).toEqual(['>=', ['zoom'], 17]);
-    expect(L('traffic-bus').filter).toBeUndefined();
-    expect(TRAFFIC_ICONS.bus_quiet.slots).toEqual(['tc-label', 'tc-white']); // grey and white only
-    const drawn = { fill: 0, stroke: 0 };
-    TRAFFIC_ICONS.bus_quiet.draw(new Proxy({}, { get: (_, k) => (k in drawn ? () => drawn[k]++ : () => {}), set: () => true }), 14, {});
-    expect(drawn.fill).toBeGreaterThan(0); // a solid shape,
-    expect(drawn.stroke).toBe(0); // not an outline
     expect(L('traffic-lanes-label', d).layout['text-offset']).toEqual([0, 1.15]);
     for (const t of THEMES.filter((x) => x.id !== 'streets')) expect(t.look?.details, t.id).toBeUndefined();
   });

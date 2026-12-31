@@ -92,10 +92,6 @@
    "lanes": {
     "from": 17
    },
-   "bus": {
-    "quiet": true,
-    "from": 17
-   },
    "intersections": {
     "from": 16,
     "road": {

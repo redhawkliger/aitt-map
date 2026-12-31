@@ -54,7 +54,6 @@
  *                  "lanes": {"from": 17, "inside": true},     bike paths as a thin line in this colour; lane counts only
  *                                                             from this zoom and, with "inside", in the middle of the
  *                                                             road and under the names
- *                  "bus": {"quiet": true, "from": 17},        bus stops as a small solid grey bus, only from this zoom
  *                  "intersections": {"from": 16,              at signals, from this zoom: round corners in the road
  *                    "road": {"major", "minor"},              colours (the theme's own road-major and road-minor), a
  *                    "marks": {"major", "minor"},             crosswalk on each leg and a stop line before it in the
@@ -139,7 +138,6 @@ export function checkTheme(theme) {
     else if (HEX.test(details.bike.color ?? '') && chroma(details.bike.color) > MAX_BASE_CHROMA) problems.push(`look.details.bike.color is too colourful for a quiet base (${chroma(details.bike.color)}; at most ${MAX_BASE_CHROMA})`);
   }
   if (details.lanes !== undefined && !(details.lanes?.from > 0 && details.lanes.from <= 22)) problems.push('look.details.lanes must be like {"inside": true, "from": 17}');
-  if (details.bus !== undefined && !(details.bus?.quiet === true && (details.bus.from === undefined || (details.bus.from >= 16 && details.bus.from <= 22)))) problems.push('look.details.bus must be like {"quiet": true, "from": 17}');
   if (details.intersections !== undefined) {
     const ix = details.intersections ?? {};
     if (!(ix.from >= 16 && ix.from <= 22)) problems.push('look.details.intersections.from must be a zoom from 16: the shapes are cut to the road widths drawn from there');
