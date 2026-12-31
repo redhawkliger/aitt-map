@@ -67,6 +67,15 @@
      "crossing"
     ]
    }
+  },
+  "labels": {
+   "streetSigns": true,
+   "repeat": {
+    "major": 560,
+    "minor": 400
+   },
+   "pathNamesBeside": -0.9,
+   "waterwayRibbon": 2.5
   }
  },
  "colors": {

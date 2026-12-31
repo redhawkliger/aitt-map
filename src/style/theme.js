@@ -20,7 +20,17 @@
  *                                                             taken for a street; "hide" lists the kinds not drawn at all
  *     "patterns": [{ "on": "water|park|buildings|built", "kind": "hatch|rule45|dots", "ink": "#1A1A1A", "minzoom": 11, "until": 15 }],
  *     "outline": { "water": { "color", "width" } },          a shoreline
- *     "labels": { "placeCaps": true, "haloWidth": 2 },
+ *     "labels": { "placeCaps": true, "haloWidth": 2,
+ *                 "streetSigns": true,                        street names as signs write them: W 135th St, Crenshaw Blvd
+ *                 "repeat": { "major": 560, "minor": 400 },   px along a road before its name is written again; a name is
+ *                                                             not written twice within half of this, so the two halves of
+ *                                                             a divided road carry one name between them
+ *                 "pathNamesBeside": -0.9,                    path and trail names sit this many letter heights beside
+ *                                                             their line (above it, or below with a number above 0), so
+ *                                                             the line does not run through the letters
+ *                 "waterwayRibbon": 2.5 },                    channel and stream names get an edge this many px wide in
+ *                                                             the water colour: the name lies on a ribbon of water and
+ *                                                             its thin blue line cannot show between the letters
  *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
  *   }
  * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
@@ -29,6 +39,7 @@
 import { buildStyle, FONTS } from './build.js';
 import { checkSkin, contrast } from './skin.js';
 import { PATTERN_KINDS, patternName } from './patterns.js';
+import { signNameExpression } from './street-names.js';
 import day from '../skins/day.json' with { type: 'json' };
 import grayscale from '../themes/grayscale.json' with { type: 'json' };
 import planning from '../themes/planning.json' with { type: 'json' };
@@ -84,6 +95,13 @@ export function checkTheme(theme) {
     if (roads.paths.dash !== undefined && !(Array.isArray(roads.paths.dash) && roads.paths.dash.length >= 2 && roads.paths.dash.every((n) => typeof n === 'number' && n >= 0))) problems.push('look.roads.paths.dash must be numbers, like [3, 3]');
     if (roads.paths.hide !== undefined && !(Array.isArray(roads.paths.hide) && roads.paths.hide.every((k) => typeof k === 'string' && k))) problems.push('look.roads.paths.hide must be a list of path kinds, like ["sidewalk", "crossing"]');
   }
+  const labels = look.labels ?? {};
+  for (const [k, v] of Object.entries(labels.repeat ?? {})) {
+    if (!['major', 'minor'].includes(k)) problems.push(`look.labels.repeat: "${k}" is not major or minor`);
+    else if (!(v >= 240)) problems.push(`look.labels.repeat.${k} must be 240 px or more: repeats of a name stay 120 px apart`);
+  }
+  if (labels.pathNamesBeside !== undefined && !(Math.abs(labels.pathNamesBeside) >= 0.8)) problems.push('look.labels.pathNamesBeside must be 0.8 or more (or -0.8 or less): nearer, the line touches the letters');
+  if (labels.waterwayRibbon !== undefined && !(labels.waterwayRibbon > 0)) problems.push('look.labels.waterwayRibbon must be a number above 0');
   for (const p of look.patterns ?? []) {
     if (!PATTERN_ON[p.on]) problems.push(`pattern on "${p.on}": only water, park, buildings or built`);
     if (!PATTERN_KINDS.includes(p.kind)) problems.push(`pattern kind "${p.kind}" is not one of ${PATTERN_KINDS.join(', ')}`);
@@ -126,6 +144,7 @@ function widthFrom(expr, stops) {
   for (let i = 3; i + 1 < expr.length; i += 2) if (expr[i] < stops[0][0]) kept.push(expr[i], expr[i + 1]);
   return [...expr.slice(0, 3), ...kept, ...stops.flat()];
 }
+const ROAD_NAMES = /^roads_labels_(major|minor)$/;
 const PATH_LAYER = /^roads_(tunnels_|bridges_)?other(_casing)?$/; // footpaths, sidewalks, crossings, bike paths, trails
 const deep = (v, f) => (Array.isArray(v) ? v.map((x) => deep(x, f)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, f)])) : f(v));
 
@@ -228,6 +247,17 @@ function applyLook(style, theme, { contours }) {
       const paint = { ...l.paint };
       if (look.labels.placeCaps && /^places_/.test(l.id)) Object.assign(layout, { 'text-transform': 'uppercase', 'text-letter-spacing': 0.12 });
       if (look.labels.haloWidth && paint['text-halo-width'] !== undefined) paint['text-halo-width'] = look.labels.haloWidth;
+      const road = ROAD_NAMES.exec(l.id)?.[1];
+      if (road) {
+        if (look.labels.streetSigns) layout['text-field'] = signNameExpression(['coalesce', ['get', 'name:en'], ['get', 'pgf:name'], ['get', 'name'], '']);
+        if (look.labels.repeat?.[road]) layout['symbol-spacing'] = look.labels.repeat[road];
+        if (look.labels.pathNamesBeside && road === 'minor') layout['text-offset'] = ['case', ['==', ['get', 'kind'], 'path'], ['literal', [0, look.labels.pathNamesBeside]], ['literal', [0, 0]]];
+      }
+      // The letters are set close, so the edge of one reaches the next, also between words: one unbroken ribbon.
+      if (look.labels.waterwayRibbon && l.id === 'water_waterway_label') {
+        Object.assign(paint, { 'text-halo-color': c.water, 'text-halo-width': look.labels.waterwayRibbon, 'text-halo-blur': 0 });
+        layout['text-letter-spacing'] = 0.04;
+      }
       return { ...l, layout, paint };
     });
   }
