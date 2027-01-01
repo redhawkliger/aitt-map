@@ -13,7 +13,7 @@ maplibregl.setWorkerCount(touch ? 1 : Math.max(1, Math.min(3, Math.floor(cores /
 import { PMTiles, Protocol } from 'pmtiles';
 import { KeptSource } from './kept.js';
 import { BLANK_PNG } from './blank-tile.js';
-import { indexPieces, pieceFor, tileAt } from './pieces.js';
+import { indexPieces, pieceFor, tileAt, tilesInView } from './pieces.js';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 
 export const DEFAULT_CENTER = [-122.0436, 37.5934]; // Union City Blvd at Dyer St (trafficiq/contract example)
@@ -49,26 +49,35 @@ function seaLevelTile() {
 let readTile = null;
 const LIST_WAIT = 300; // ms: the longest the map waits for a pieces list before it is built anyway
 const warmed = new Map(); // tile address -> Promise of a tile read ahead of the map, handed over once
+const WARM_FOR = 15_000; // ms: a tile read ahead that the map never asked for is let go after this long
 /**
- * Read the tile under `center` before the map asks. MapLibre only asks for its first tile once its worker is up;
- * doing this meanwhile saves the first view two or three round trips on a phone. The map gets this same tile when it
- * asks, so nothing is downloaded twice. Best effort: a failure here is silent, the map's own request will report it.
+ * Read the first view's tiles before the map asks. MapLibre only asks for its first tile once its worker is up;
+ * doing this meanwhile saves the first view two or three round trips. The map gets these same tiles when it asks,
+ * so nothing is downloaded twice. Best effort: a failure here is silent, the map's own request will report it.
+ * Without `size` it is the one tile under `center`; with it, every tile the window shows (on a phone still the one:
+ * more requests there held up the map's worker file).
  * @param {string} url  address of a pieces list (….json) or of one basemap file (….pmtiles)
+ * @param {{width: number, height: number}} [size]  the map's size on the page, in CSS px
  * @returns {Promise<void>}  settles once the first read is on its way (never fails, and never takes over LIST_WAIT).
  *          Wait for it before building the map: that keeps the page busy for a few hundred ms on a phone, and a read
  *          that has not gone out by then waits until it is done.
  */
-export function warmPieces(url, center, zoom) {
+export function warmPieces(url, center, zoom, size) {
   if (!/\.(json|pmtiles)$/.test(url) || !center) return Promise.resolve();
   addProtocol();
   const file = `pmtiles://${new URL(url, location.href).href}`;
   readTile({ url: file, type: 'json' }, new AbortController()).then(({ data }) => {
     const z = Math.max(0, Math.min(Math.floor(zoom ?? 0), data.maxzoom));
     const [x, y] = tileAt(center[0], center[1], z);
-    const tile = `${file}/${z}/${x}/${y}`;
-    const read = readTile({ url: tile, type: 'arrayBuffer' }, new AbortController());
-    warmed.set(tile, read);
-    read.catch(() => warmed.delete(tile));
+    const all = size?.width > 0 && size?.height > 0 && !touch ? tilesInView(center, zoom ?? 0, size.width, size.height, data.maxzoom) : [{ z, x, y }];
+    for (const t of all) {
+      const tile = `${file}/${t.z}/${t.x}/${t.y}`;
+      if (warmed.has(tile)) continue;
+      const read = readTile({ url: tile, type: 'arrayBuffer' }, new AbortController());
+      warmed.set(tile, read);
+      read.catch(() => warmed.delete(tile));
+      setTimeout(() => { if (warmed.get(tile) === read) warmed.delete(tile); }, WARM_FOR);
+    }
   }).catch(() => {});
   if (!/\.json$/.test(url)) return Promise.resolve(); // one file: its first read went out just now
   // A pieces list: the read goes out right after the list is in (the timer lets it).
@@ -179,7 +188,7 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
   addProtocol();
   const absolute = new URL(basemapUrl, location.href).href;
   const start = (hash && viewFromHash(location.hash)) || { center, zoom }; // a shared link opens at its own place
-  await warmPieces(absolute, start.center, start.zoom);
+  await warmPieces(absolute, start.center, start.zoom, { width: container.clientWidth, height: container.clientHeight });
   const s = typeof style === 'function' ? style(absolute) : style ?? standInStyle(absolute);
   const f = { ...FEEL, ...feel };
   const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,

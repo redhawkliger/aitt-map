@@ -1,6 +1,32 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { indexPieces, pieceFor, tileBounds, tileAt } from '../../src/pieces.js';
+import { indexPieces, pieceFor, tileBounds, tileAt, tilesInView } from '../../src/pieces.js';
+
+describe('the tiles a window shows when the map opens', () => {
+  const opening = JSON.parse(readFileSync('demo/opening.json', 'utf8'));
+  const names = (tiles) => tiles.map((t) => `${t.x}/${t.y}`).sort();
+  it('are the ones the demo page asks for early, for the usual window', () => {
+    const tiles = tilesInView(opening.center, opening.zoom, 1440, 900, 15);
+    expect(tiles.every((t) => t.z === 15)).toBe(true);
+    expect(names(tiles)).toEqual(['5273/12685', '5273/12686', '5273/12687', '5274/12685', '5274/12686', '5274/12687', '5275/12685', '5275/12686', '5275/12687', '5276/12685', '5276/12686', '5276/12687']);
+    for (const name of names(tiles)) expect(opening.basemap.tiles[name], name).toBeDefined();
+  });
+  it('start with the one under the middle', () => {
+    const [x, y] = tileAt(opening.center[0], opening.center[1], 15);
+    expect(tilesInView(opening.center, opening.zoom, 1440, 900, 15)[0]).toEqual({ z: 15, x, y });
+    expect(tilesInView(opening.center, 15, 1, 1, 15)).toEqual([{ z: 15, x, y }]);
+  });
+  it('are the deepest tiles, stretched, when the map is zoomed in past them', () => {
+    const tiles = tilesInView(opening.center, 17, 1440, 900, 15);
+    expect(tiles.every((t) => t.z === 15)).toBe(true);
+    expect(tiles.length).toBeLessThanOrEqual(4); // one tile is 2048 px wide there
+  });
+  it('are never more than asked for, and stay on the map at its edges', () => {
+    expect(tilesInView([0, 0], 3.5, 8000, 6000, 15, 12).length).toBe(12);
+    const top = tilesInView([179.9, 85], 2, 1440, 900);
+    expect(top.every((t) => t.x >= 0 && t.x < 4 && t.y >= 0 && t.y < 4)).toBe(true);
+  });
+});
 import { startTiles, cutBox, PIECE_LIMIT } from '../../scripts/get-us-basemap.mjs';
 
 // A small made-up list: one big square (5/5/12), and next to it a square split in four of which one is ocean.
