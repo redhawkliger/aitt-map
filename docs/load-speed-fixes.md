@@ -26,6 +26,10 @@ Three fixes were tried one at a time on `perf/load-speed`, each measured before 
 | before 3 | repeat | 71 / 110 | 103 / 127 | 363 / 408 | 99 / 187 |
 | 3. kept picture | first | 234 / 301 | 322 / 479 | 831 / 1018 | 281 / 462 |
 | 3. kept picture | repeat | 68 / 108 | 101 / 163 | **70 / 91** | 104 / 166 |
+| the branch as it stands (1 + 3) | first | 260 / 319 | 327 / 504 | 842 / 952 | 292 / 459 |
+| the branch as it stands (1 + 3) | repeat | 83 / 105 | 106 / 119 | **73 / 100** | 109 / 202 |
+
+The rows from "before 3" on have a repeat visit that follows an untouched first visit (see the limits below).
 
 B first picture again, each build three or four times in turn, to tell a gain from drift between batches:
 main 850, 846, 856. Fixes 1 + 2: 794, 835, 877, 840. The difference (about 15 ms) is smaller than the drift.
