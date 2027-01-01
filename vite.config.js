@@ -5,6 +5,7 @@ import { join, normalize, dirname, sep, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { KEPT_STORE } from './src/kept.js';
+import { otherSites } from './demo/urls.js';
 
 // The project folder, whatever folder the server was started from.
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -85,7 +86,11 @@ function openingView() {
   return {
     name: 'aitt-opening-view',
     configResolved: (c) => { config = c; },
-    transformIndexHtml: { order: 'post', handler: (html, ctx) => html.replace('<script>/* OPENING */</script>', () => script(ctx.bundle)) },
+    transformIndexHtml: { order: 'post', handler: (html, ctx) => html.replace('<script>/* OPENING */</script>', () => script(ctx.bundle))
+      // Map files on another site (the hosted build): the connection to it is opened with the page. The map reads
+      // them without cookies, which is a connection of its own kind: "crossorigin" asks for that one.
+      .replace(/[ \t]*<!-- PRECONNECT -->\r?\n?/, () => otherSites([config.env.VITE_BASEMAP_URL, config.env.VITE_ROAD_DETAILS_URL, config.env.VITE_TERRAIN_URL])
+        .map((site) => `  <link rel="preconnect" href="${site}" crossorigin>\n`).join('')) },
     // The security policy only runs scripts that came as files, or whose exact text it names: name this one.
     writeBundle() { // builds only: a dev server never gets here
       const out = resolve(ROOT, config.build.outDir);

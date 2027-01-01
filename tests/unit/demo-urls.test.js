@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { dataUrl, numbers } from '../../demo/urls.js';
+import { dataUrl, numbers, otherSites } from '../../demo/urls.js';
+
+describe('the sites the map files come from, to connect to early', () => {
+  it('names each other site once, and never the page\'s own', () => {
+    expect(otherSites(['https://tiles.example.com/basemap/v1.pmtiles', 'https://tiles.example.com/layers/roads.pmtiles', 'https://heights.example.org/list.json']))
+      .toEqual(['https://tiles.example.com', 'https://heights.example.org']);
+    expect(otherSites(['/data/california.pmtiles', undefined, '', 'data/x.pmtiles'])).toEqual([]);
+  });
+  it('leaves out anything that is not a web address', () => {
+    expect(otherSites(['javascript:alert(1)', 'file:///c:/x.pmtiles', 'https://'])).toEqual([]);
+  });
+});
 
 describe('demo link parameters (?basemap=, ?photos=)', () => {
   const origin = 'https://map.aitransportationtools.com';
