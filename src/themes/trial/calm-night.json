@@ -1,0 +1,299 @@
+{
+ "id": "calm-night",
+ "name": "Calm Night",
+ "bestFor": "Crash and street work after dark, without neon",
+ "about": "The calm city map at night: dark slate land and roads, muted amber freeways, pale names, nothing that glows. A working name: on trial, not in the picker.",
+ "dark": true,
+ "effects": {},
+ "look": {
+  "buildingsFrom": 15,
+  "buildingEdgeFrom": 16,
+  "boundariesUntil": 15,
+  "buildingOpacity": 1,
+  "light": {
+   "intensity": 0.15
+  },
+  "hillshade": {
+   "strength": 0.3,
+   "shadow": "#05080C",
+   "highlight": "#33404F",
+   "until": 15
+  },
+  "outline": {
+   "water": {
+    "color": "#1D3B5D",
+    "width": 1
+   }
+  },
+  "roads": {
+   "widthAt": {
+    "major": [
+     [
+      15,
+      4.35
+     ],
+     [
+      16,
+      13
+     ],
+     [
+      17,
+      26
+     ],
+     [
+      18,
+      52
+     ],
+     [
+      20,
+      208
+     ]
+    ],
+    "minor": [
+     [
+      15,
+      2.9
+     ],
+     [
+      16,
+      10
+     ],
+     [
+      17,
+      20
+     ],
+     [
+      18,
+      40
+     ],
+     [
+      20,
+      160
+     ]
+    ],
+    "highway": [
+     [
+      15,
+      7.25
+     ],
+     [
+      16,
+      16
+     ],
+     [
+      17,
+      32
+     ],
+     [
+      18,
+      64
+     ],
+     [
+      20,
+      256
+     ]
+    ]
+   },
+   "round": true,
+   "edgeBlur": 0.4,
+   "alleysFrom": 16,
+   "paths": {
+    "color": "#3D4959",
+    "width": 1,
+    "dash": [
+     3,
+     3
+    ],
+    "from": 16,
+    "hide": [
+     "sidewalk",
+     "crossing"
+    ],
+    "late": {
+     "kinds": [
+      "footway"
+     ],
+     "from": 17
+    }
+   },
+   "colorAt": {
+    "major": [
+     [
+      10,
+      "#2C3848"
+     ],
+     [
+      13.5,
+      "#323F50"
+     ],
+     [
+      15.2,
+      "#323F50"
+     ],
+     [
+      16,
+      "#3A485C"
+     ]
+    ],
+    "highway": [
+     [
+      15,
+      "#A4885C"
+     ],
+     [
+      16.5,
+      "#7A6847"
+     ]
+    ],
+    "link": [
+     [
+      15,
+      "#A4885C"
+     ],
+     [
+      16.5,
+      "#7A6847"
+     ]
+    ]
+   },
+   "edgeAt": {
+    "major": [
+     [
+      15.2,
+      "#222C38"
+     ],
+     [
+      16,
+      "#2A3544"
+     ]
+    ],
+    "highway": [
+     [
+      15,
+      "#6B4F24"
+     ],
+     [
+      16.5,
+      "#4A3A20"
+     ]
+    ],
+    "link": [
+     [
+      15,
+      "#6B4F24"
+     ],
+     [
+      16.5,
+      "#4A3A20"
+     ]
+    ]
+   },
+   "bridgeShadow": {
+    "color": "#000000",
+    "opacity": 0.35
+   }
+  },
+  "labels": {
+   "streetSigns": true,
+   "repeat": {
+    "major": 560,
+    "minor": 400
+   },
+   "pathNamesBeside": -0.9,
+   "waterwayRibbon": 2.5,
+   "upright": true
+  },
+  "details": {
+   "bike": {
+    "color": "#3E5A4C",
+    "width": 1.5
+   },
+   "lanes": {
+    "from": 19
+   },
+   "intersections": {
+    "from": 16,
+    "road": {
+     "major": "#3A485C",
+     "minor": "#26303D"
+    },
+    "marks": {
+     "major": "#C9D2DC",
+     "minor": "#8391A3"
+    },
+    "curb": "#121820"
+   },
+   "laneLines": {
+    "from": 17,
+    "white": "#C9D2DC",
+    "yellow": "#B59A52",
+    "quiet": 0.3,
+    "widths": {
+     "highway": 16,
+     "major": 13,
+     "minor": 10
+    }
+   }
+  }
+ },
+ "colors": {
+  "bg": "#141A22",
+  "earth": "#181F28",
+  "water": "#12263D",
+  "water-label": "#86A8C8",
+  "park": "#1E3029",
+  "wood": "#182721",
+  "scrub": "#1B2A27",
+  "sand": "#262A2E",
+  "school": "#1F2431",
+  "hospital": "#231F27",
+  "industrial": "#1C232C",
+  "pedestrian": "#1D252F",
+  "aerodrome": "#1E2631",
+  "runway": "#2B3441",
+  "pier": "#212934",
+  "building": "#242C38",
+  "building-3d": "#2A3340",
+  "casing": "#121820",
+  "tunnel": "#212934",
+  "road-other": "#26303D",
+  "road-minor": "#26303D",
+  "road-link": "#26303D",
+  "road-major": "#3A485C",
+  "road-highway": "#A4885C",
+  "rail": "#3B4655",
+  "boundary": "#5A6778",
+  "label-road": "#99A6B8",
+  "label-road-major": "#E8EEF5",
+  "label-place": "#99A6B8",
+  "label-place-major": "#E8EEF5",
+  "label-halo": "#10151B",
+  "label-water": "#86A8C8",
+  "poi": "#99A6B8",
+  "poi-green": "#6FA888",
+  "poi-blue": "#86A8C8",
+  "building-3d-top": "#3A4656",
+  "glow": "#A4885C",
+  "sky": "#0E141B",
+  "haze": "#181F28",
+  "light": "#FFFFFF",
+  "measure": "#F2F6FA",
+  "building-line": "#2E3846",
+  "tc-signal": "#1B2127",
+  "tc-lamp-red": "#FF4438",
+  "tc-lamp-amber": "#FFB020",
+  "tc-lamp-green": "#1EE39A",
+  "tc-stop": "#D7332A",
+  "tc-white": "#F4F5F7",
+  "tc-crossing": "#E9E4D4",
+  "tc-bike": "#3FBF7F",
+  "tc-bus": "#5AA2FF",
+  "tc-label": "#99A6B8",
+  "ramp-1": "#0E9F63",
+  "ramp-2": "#6FAE2E",
+  "ramp-3": "#C9A100",
+  "ramp-4": "#E07B12",
+  "ramp-5": "#D2472A",
+  "ramp-6": "#A3122E"
+ }
+}

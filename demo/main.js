@@ -35,12 +35,14 @@ const TERRAIN = q.has('terrain') ? dataUrl(q.get('terrain') === '1' ? null : q.g
 // the picker at the bottom right switches without a reload. A theme with contour lines or hill shading (Topo) reads
 // the ground heights even without ?terrain=1. A review server can open on another theme (VITE_DEFAULT_THEME); the
 // published demo sets nothing, so it opens on Day.
+// ?quiet=1: the base steps back, as on a page that shows its own data (crash columns); for pictures of the themes.
+const QUIET = q.get('quiet') === '1';
 let theme = useTheme(q.get('theme') ?? import.meta.env.VITE_DEFAULT_THEME ?? 'day');
 window.__theme = theme.id;
 window.__shieldStats = shieldStats; // how many route shields were drawn, and how long it took
 const TERRAIN_LIST = dataUrl(null, import.meta.env.VITE_TERRAIN_URL ?? '/data/us/terrain/pieces.json', env);
 const styleOpts = (terrainUrl) => ({ basemapUrl: 'pmtiles://' + abs(BASEMAP), attribution: ATTRIBUTION,
-  terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl) } : null, stateShields: q.get('stateShields') !== '0' });
+  terrain: terrainUrl ? { url: 'pmtiles://' + abs(terrainUrl) } : null, stateShields: q.get('stateShields') !== '0', ...(QUIET ? { quiet: true } : {}) });
 async function themeStyleFor(t) {
   const wantsGround = t.look?.hillshade || t.look?.contours;
   const contours = t.look?.contours ? await contourTiles(maplibregl, abs(TERRAIN ?? TERRAIN_LIST)).catch((err) => { console.warn('No contour lines:', err.message); return null; }) : null;
@@ -74,7 +76,8 @@ let addRoadDetails = () => {};
 let detailsAdded = !map;
 if (map) {
   // The data layers read their colours by name; each theme brings its own under its id.
-  const tokens = { ...readTokens(), ...Object.assign({}, ...THEMES.filter((t) => t.id !== 'day').map(themeTokens)) };
+  // (A theme on trial is not in THEMES; it is opened by its id and brings its colours the same way.)
+  const tokens = { ...readTokens(), ...Object.assign({}, ...THEMES.filter((t) => t.id !== 'day').map(themeTokens)), ...(THEMES.includes(theme) ? {} : themeTokens(theme)) };
   // Road details for all four apps: signals, stop and yield signs, lane and speed labels, bike lanes and
   // bus stops (data/traffic.pmtiles, npm run traffic). ?traffic=<file> overrides it (checked like any link address).
   const trafficUrl = 'pmtiles://' + abs(dataUrl(q.get('traffic'), import.meta.env.VITE_ROAD_DETAILS_URL ?? '/data/traffic.pmtiles', env));
@@ -84,7 +87,9 @@ if (map) {
     installTrafficIcons(map, tokens);
     // Road details keep their Day signs and colours on every theme (their icons are made for the old looks only);
     // a theme may say how it wants the quiet parts drawn (its look.details: bike lines, lane counts).
-    const detailsFor = (id) => trafficLayer(tokens, variant, trafficUrl, THEMES.find((t) => t.id === id)?.look?.details);
+    // A dark theme takes the night set of the same signs.
+    const detailsFor = (id) => { const t = [...THEMES, theme].find((x) => x.id === id); const look = t?.look?.details;
+      return trafficLayer(tokens, t?.dark ? 'night' : variant, trafficUrl, look && QUIET ? { ...look, quiet: true } : look); };
     const details = detailsFor(theme.id);
     addDataLayer(map, { ...details, restyle: (id) => detailsFor(id).layers });
     for (const id of q.get('layers')?.split(',') ?? []) {

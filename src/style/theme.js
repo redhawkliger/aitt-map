@@ -56,6 +56,21 @@
  *                                                             minor 10): only for a theme that draws its roads so
  *     "contours": { "color", "index", "label", "width", "indexWidth", "from", "labelFrom", "opacity" }  contour lines, when the caller passes opts.contours
  *   }
+ * Asked for by the themes on trial (TRIAL_THEMES), and by no other:
+ *     "roads": { "colorAt": {class: [[13, "#C8D0DA"], [15.5, "#8A95A3"]]},   a road's colour by zoom (bridges too; a tunnel
+ *                "edgeAt":  {class: [[15, "#D6BE8E"], [16.5, "#5F6975"]]},   keeps the tunnel colour); the same for its edge
+ *                "bridgeShadow": {"color", "opacity": 0.22, "width": 1.5, "blur": 0.7, "offset": [0, 2], "from": 13} }
+ *                                                             a soft shadow under each bridge: a blurred line this many
+ *                                                             times the road's width, moved this many px
+ *     "buildingOpacity": 1,                                   buildings in their own colour (the stock style draws them half see-through)
+ *     "hillshade": { ..., "until": 15 }                       the shading fades out over the three zooms before this one:
+ *                                                             closer in, the ground heights are coarser than the streets
+ *     "light": { "intensity": 0.15 },                         how much the light darkens the sides of 3D shapes (crash
+ *                                                             columns): little, so a column keeps the colour of its legend
+ *     "details": { "laneLines": {"from": 17, "white", "yellow", "quiet": 0.3,
+ *                                "widths": {"highway": 16, "major": 13, "minor": 10}} }
+ *                                                             lane lines where the road details carry a lane count (see
+ *                                                             trafficLayer); widths are the roads' px at zoom 16
  * The data colours are part of every theme: "measure" is the accent (crash dots, lines) and "ramp-1".."ramp-6" the
  * six steps from best to worst. Day is the first theme and is built exactly as before.
  */
@@ -69,12 +84,20 @@ import planning from '../themes/planning.json' with { type: 'json' };
 import newspaper from '../themes/newspaper.json' with { type: 'json' };
 import topo from '../themes/topo.json' with { type: 'json' };
 import streets from '../themes/streets.json' with { type: 'json' };
+import calmDay from '../themes/trial/calm-day.json' with { type: 'json' };
+import calmNight from '../themes/trial/calm-night.json' with { type: 'json' };
 
 /**
  * Day first (the default), then the four other base maps. The Day file itself is not changed: the tag is added here.
  * Streets comes last: Day's colours with streets drawn for close work, kept apart so that Day stays as it is.
  */
 export const THEMES = [{ ...day, bestFor: 'Everyday professional work' }, grayscale, planning, newspaper, topo, streets];
+/**
+ * Themes on trial: not in the picker and not in THEMES, so the six themes above are listed and drawn as before. One
+ * opens by its id (useTheme('calm-day'), themeStyle('calm-night', opts), ?theme=calm-day in the demo). The names
+ * are working names.
+ */
+export const TRIAL_THEMES = [calmDay, calmNight];
 /** The road widths (px at zoom 16) the corners, crosswalks and stop lines in the road-details file are cut to. */
 export const INTERSECTION_WIDTHS = { major: 13, minor: 10 };
 export const ROAD_CLASSES = ['highway', 'major', 'link', 'minor', 'other'];
@@ -123,6 +146,19 @@ export function checkTheme(theme) {
     const late = roads.paths.late;
     if (late !== undefined && !(Array.isArray(late?.kinds) && late.kinds.every((k) => typeof k === 'string' && k) && late.from > (roads.paths.from ?? 0) && late.from <= 22)) problems.push('look.roads.paths.late must be like {"kinds": ["footway"], "from": 17}, with a zoom after look.roads.paths.from');
   }
+  for (const part of ['colorAt', 'edgeAt']) for (const [k, v] of Object.entries(roads[part] ?? {})) {
+    if (!ROAD_CLASSES.includes(k)) problems.push(`look.roads.${part}: "${k}" is not a road class`);
+    const ok = Array.isArray(v) && v.length > 0 && v.every((p, i) => Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && HEX.test(p[1]) && (i === 0 || p[0] > v[i - 1][0]));
+    if (!ok) problems.push(`look.roads.${part}.${k} must be [[zoom, "#1A2B3C"], ...] with rising zooms`);
+  }
+  if (roads.bridgeShadow !== undefined) {
+    const b = roads.bridgeShadow ?? {};
+    colour(b.color ?? '', 'look.roads.bridgeShadow.color');
+    if (b.opacity !== undefined && !(b.opacity > 0 && b.opacity <= 0.5)) problems.push('look.roads.bridgeShadow.opacity must be above 0 and at most 0.5: a shadow is soft');
+  }
+  if (look.light !== undefined && !(look.light?.intensity >= 0 && look.light.intensity <= 1)) problems.push('look.light.intensity must be a number from 0 to 1');
+  if (look.buildingOpacity !== undefined && !(look.buildingOpacity > 0 && look.buildingOpacity <= 1)) problems.push('look.buildingOpacity must be above 0 and at most 1');
+  if (look.hillshade && look.hillshade !== true && look.hillshade.until !== undefined && !(look.hillshade.until > 3 && look.hillshade.until <= 22)) problems.push('look.hillshade.until must be a zoom, like 15');
   if (roads.edgeBlur !== undefined && !(roads.edgeBlur >= 0 && roads.edgeBlur <= 1)) problems.push('look.roads.edgeBlur must be a number from 0 to 1');
   if (roads.alleysFrom !== undefined && !(roads.alleysFrom > 0 && roads.alleysFrom <= 22)) problems.push('look.roads.alleysFrom must be a zoom, like 16');
   const details = look.details ?? {};
@@ -142,6 +178,16 @@ export function checkTheme(theme) {
       if (at16 !== INTERSECTION_WIDTHS[k]) problems.push(`look.details.intersections needs look.roads.widthAt.${k} to be ${INTERSECTION_WIDTHS[k]} px at zoom 16: the shapes in the road-details file are cut to that width`);
     }
     colour(ix.curb, 'look.details.intersections.curb');
+  }
+  if (details.laneLines !== undefined) {
+    const ll = details.laneLines ?? {};
+    if (!(ll.from >= 16 && ll.from <= 22)) problems.push('look.details.laneLines.from must be a zoom from 16: lane lines are for close work');
+    for (const k of ['white', 'yellow']) colour(ll[k] ?? '', `look.details.laneLines.${k}`);
+    if (ll.quiet !== undefined && !(ll.quiet >= 0 && ll.quiet <= 1)) problems.push('look.details.laneLines.quiet must be a number from 0 to 1');
+    for (const k of ['highway', 'major', 'minor']) {
+      const at16 = roads.widthAt?.[k]?.find((s) => s[0] === 16)?.[1];
+      if (!(ll.widths?.[k] > 0) || ll.widths[k] !== at16) problems.push(`look.details.laneLines.widths.${k} must be look.roads.widthAt.${k} at zoom 16: the lines are spaced across the road as drawn`);
+    }
   }
   const labels = look.labels ?? {};
   for (const [k, v] of Object.entries(labels.repeat ?? {})) {
@@ -167,7 +213,7 @@ export function checkTheme(theme) {
 
 /** The theme to draw with: the one given when it is good, Day when it is broken or unknown. */
 export function useTheme(theme, onProblem = (list) => console.warn('Theme not used, showing Day instead:', list.join('; '))) {
-  const found = typeof theme === 'string' ? THEMES.find((t) => t.id === theme) : theme;
+  const found = typeof theme === 'string' ? [...THEMES, ...TRIAL_THEMES].find((t) => t.id === theme) : theme;
   const problems = typeof theme === 'string' && !found ? [`There is no theme called "${theme}"`] : checkTheme(found);
   if (!problems.length) return found;
   onProblem(problems);
@@ -193,11 +239,14 @@ function widthFrom(expr, stops) {
   for (let i = 3; i + 1 < expr.length; i += 2) if (expr[i] < stops[0][0]) kept.push(expr[i], expr[i + 1]);
   return [...expr.slice(0, 3), ...kept, ...stops.flat()];
 }
+/** A colour by zoom: one colour, or a line between the stops given. */
+const zoomColour = (stops, f = (c) => c) => (stops.length === 1 ? f(stops[0][1]) : ['interpolate', ['linear'], ['zoom'], ...stops.flatMap(([z, c]) => [z, f(c)])]);
+const mix = (a, b, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 const ROAD_NAMES = /^roads_labels_(major|minor)$/;
 const PATH_LAYER = /^roads_(tunnels_|bridges_)?other(_casing)?$/; // footpaths, sidewalks, crossings, bike paths, trails
 const deep = (v, f) => (Array.isArray(v) ? v.map((x) => deep(x, f)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, f)])) : f(v));
 
-function restyleRoad(l, roads) {
+function restyleRoad(l, roads, tone = (c) => c) {
   if (l.type !== 'line' || l['source-layer'] !== 'roads' || /rail|runway|taxiway|pier/.test(l.id)) return l;
   const cls = roadClass(l.id);
   if (!cls) return l;
@@ -229,6 +278,9 @@ function restyleRoad(l, roads) {
     // Zoomed out, before the edges are drawn, a paper-coloured road would vanish: it is one ink line until then.
     if (far && !/tunnels|bridges/.test(l.id)) paint['line-color'] = ['step', ['zoom'], far.color, far.until, paint['line-color']];
   }
+  // A colour that changes with zoom (a tinted main road that darkens close up, so white lane lines can be read on it).
+  const byZoom = (casing ? roads.edgeAt : roads.colorAt)?.[cls];
+  if (byZoom && !/tunnels/.test(l.id)) paint['line-color'] = zoomColour(byZoom, tone);
   // Alleys, driveways and parking aisles: zoomed out they fill every block with short white lines. By opacity (see buildingsFrom).
   if (roads.alleysFrom && /minor_service/.test(l.id)) paint['line-opacity'] = ['step', ['zoom'], 0, roads.alleysFrom, 1];
   // A bridge's edge keeps its square end: a round one would draw an arc across the road the bridge carries.
@@ -237,7 +289,7 @@ function restyleRoad(l, roads) {
   return { ...l, paint, ...(Object.keys(layout).length ? { layout } : {}) };
 }
 
-function applyLook(style, theme, { contours }) {
+function applyLook(style, theme, { contours, quiet }) {
   const look = theme.look ?? {};
   const c = theme.colors;
   let ls = style.layers;
@@ -247,12 +299,27 @@ function applyLook(style, theme, { contours }) {
     // Route shields keep the shared sign lettering on every theme.
     ls = ls.map((l) => (l.type === 'symbol' && l.layout && l.id !== 'roads_shields' ? { ...l, layout: deep(l.layout, (v) => swap[v] ?? v) } : l));
   }
-  if (look.roads) ls = ls.map((l) => restyleRoad(l, look.roads));
+  // On a quiet base (opts.quiet) the colours given by zoom step back toward the land as the other colours do.
+  const land = style.layers.find((l) => l.id === 'earth')?.paint?.['fill-color'];
+  const tone = quiet && typeof land === 'string' ? (col) => mix(col, land, 0.4) : (col) => col;
+  if (look.roads) ls = ls.map((l) => restyleRoad(l, look.roads, tone));
+  // A soft shadow under each bridge, below every bridge layer and above the roads that pass under it.
+  if (look.roads?.bridgeShadow) {
+    const b = look.roads.bridgeShadow;
+    const at = ls.findIndex((l) => /^roads_bridges_/.test(l.id));
+    const decks = ls.filter((l) => /^roads_bridges_(minor|link|major|highway)$/.test(l.id));
+    if (at > -1) ls.splice(at, 0, ...decks.map((l) => ({ id: `${l.id}_shadow`, type: 'line', source: l.source, 'source-layer': l['source-layer'], filter: l.filter,
+      minzoom: b.from ?? 13, layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': b.color, 'line-opacity': b.opacity ?? 0.22, 'line-width': scale(l.paint['line-width'], b.width ?? 1.5),
+        'line-blur': scale(l.paint['line-width'], b.blur ?? 0.7), 'line-translate': b.offset ?? [0, 2] } })));
+  }
+  if (look.buildingOpacity) ls = ls.map((l) => (l.id === 'buildings' ? { ...l, paint: { ...l.paint, 'fill-opacity': look.buildingOpacity } } : l));
   if (look.rivers) ls = ls.map((l) => (/^water_(stream|river)$/.test(l.id) ? { ...l, paint: { ...l.paint, 'line-color': look.rivers } } : l));
   if (look.buildingEdgeWidth) ls = ls.map((l) => (l.id === 'buildings_outline' ? { ...l, paint: { ...l.paint, 'line-width': look.buildingEdgeWidth } } : l));
   if (look.hillshade && look.hillshade !== true) {
     const h = look.hillshade;
-    ls = ls.map((l) => (l.type !== 'hillshade' ? l : { ...l, paint: { ...l.paint, 'hillshade-exaggeration': h.strength ?? l.paint['hillshade-exaggeration'],
+    const strength = (now) => (h.until ? ['interpolate', ['linear'], ['zoom'], h.until - 3, h.strength ?? now, h.until, 0] : h.strength ?? now);
+    ls = ls.map((l) => (l.type !== 'hillshade' ? l : { ...l, paint: { ...l.paint, 'hillshade-exaggeration': strength(l.paint['hillshade-exaggeration']),
       'hillshade-shadow-color': h.shadow ?? l.paint['hillshade-shadow-color'], 'hillshade-accent-color': h.shadow ?? l.paint['hillshade-accent-color'],
       'hillshade-highlight-color': h.highlight ?? l.paint['hillshade-highlight-color'] } }));
   }
@@ -337,7 +404,9 @@ function applyLook(style, theme, { contours }) {
         'text-size': 11, 'symbol-spacing': 420, 'text-max-angle': 25 },
       paint: { 'text-color': look.contours.label, 'text-halo-color': c['label-halo'], 'text-halo-width': 1.4 } });
   }
-  return { ...style, layers: ls };
+  // The light on 3D shapes, unless the style already has one (3D buildings or ground bring their own).
+  const light = look.light && !style.light ? { light: { anchor: 'viewport', color: c.light, intensity: look.light.intensity } } : {};
+  return { ...style, layers: ls, ...light };
 }
 
 /**
@@ -349,5 +418,5 @@ export function themeStyle(theme, opts) {
   const t = useTheme(theme);
   const { contours, ...rest } = opts;
   if (t.id === 'day') return buildStyle({}, day, rest); // Day: exactly the style it always was
-  return applyLook(buildStyle({}, t, rest), t, { contours });
+  return applyLook(buildStyle({}, t, rest), t, { contours, quiet: !!rest.quiet });
 }
