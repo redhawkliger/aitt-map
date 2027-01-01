@@ -3,6 +3,7 @@
  * Each has an id, a name, a group, one or more sources and MapLibre layers, and can be switched on/off and made
  * see-through. Photo layers can also be faded: lightened and softened, for report backgrounds.
  */
+import { stopLastView } from '../last-view.js';
 import { GUARD_IMAGE, SHIELD_LAYER, SPARE_LAYER, guardImage, guardLayers, isGuard, spareShieldLayer, arrangeGuards } from './guard.js';
 
 export class LayerExistsError extends Error {
@@ -205,6 +206,7 @@ function withSettings(entry, l) {
 export function setBasemapVariant(map, variant) {
   const r = reg(map);
   if (!r.styleFor) throw new Error('Call useBasemap(map, styleFor) before setBasemapVariant');
+  stopLastView(map); // pictures of the last view are named after the look the map opened with
   for (const e of r.entries.values()) if (!e.added && e.restyle) e.layers = e.restyle(variant);
   const entries = [...r.entries.values()].filter((e) => e.added);
   const fresh = new Map(); // layer id -> rebuilt layer, for entries that restyle per variant
@@ -223,6 +225,7 @@ export function setBasemapVariant(map, variant) {
  */
 export function setBasemapStyle(map, style, variant) {
   const r = reg(map);
+  stopLastView(map); // pictures of the last view are named after the look the map opened with
   for (const e of r.entries.values()) if (!e.added && e.restyle) e.layers = e.restyle(variant);
   const entries = [...r.entries.values()].filter((e) => e.added);
   const fresh = new Map();

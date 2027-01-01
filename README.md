@@ -118,8 +118,8 @@ Licence: the tiles are from [Mapterhorn](https://mapterhorn.com/attribution). In
 (public domain), with the Copernicus DEM as fill (free and open, credit required). The map credits show
 "© Mapterhorn (USGS 3DEP, Copernicus DEM)" with a link to Mapterhorn's attribution page whenever terrain is on.
 
-First view: `createMap` reads the tile under the starting point while MapLibre is still starting (`warmPieces`),
-from a pieces list or a single file, and hands it to the map, so nothing is downloaded twice; the demo page asks for the lists while the code downloads
+First view: `createMap` reads every tile the window shows while MapLibre is still starting (`warmPieces`; on a phone
+the one under the starting point), from a pieces list or a single file, and hands them to the map, so nothing is downloaded twice; the demo page asks for the lists while the code downloads
 (`public/preload-pieces.js`).
 
 ### The opening view, and the next visit
@@ -141,6 +141,20 @@ Map pieces from a hosted file marked `immutable` (ours are) are kept in the visi
 first (`src/kept.js`). Every app that uses this package gets this. A new map has a new address, so an old piece is never
 shown for a new map. Pieces from other files are not kept.
 
+### A picture of the last view
+
+`createMap({ lastView: { theme: 'day@3' } })` keeps a picture of the base map in the visitor's browser and shows it
+the next time the map opens at the same view, until the live map has drawn (`src/last-view.js`). Off unless asked for.
+
+- **Base map only.** The picture is taken only while nothing an app added is showing, so old data (crash counts)
+  can never flash up. Add your layers hidden, or after the first view, and the picture is taken before them.
+- **Named by what it shows:** the position, the map's size and the screen sharpness, the map file, and `theme`, the
+  look and its version. Change `theme` whenever the base map looks different.
+- **Small and few:** full size, about 100 KB as WebP, the 8 newest kept. If saving or showing fails, the map opens as
+  it always did. Switching the look on an open map stops the pictures until the next visit.
+- **Earlier still:** `lastViewKey`, `lastViewFromHash` and `showLastView` use nothing outside themselves, so a page can
+  carry them in its own first script and show the picture before the map code arrives. The demo does (`demo/open.js`).
+- `lastViewSaved(map)` says what the last picture cost (bytes, and ms to copy, make and store it).
 ## Your own layers (stage 5 of the US map)
 
 Two ways in, by size.

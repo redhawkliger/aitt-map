@@ -1,15 +1,30 @@
 import { defineConfig } from 'vite';
-import { createReadStream, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, statSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { pipeline } from 'node:stream';
 import { join, normalize, dirname, sep, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { KEPT_STORE } from './src/kept.js';
 import { otherSites } from './demo/urls.js';
+import { LAST_VIEW_STORE, lastViewKey, lastViewFromHash, showLastView } from './src/last-view.js';
 
 // The project folder, whatever folder the server was started from.
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DATA = join(ROOT, 'data');
+
+// A short name for how the base map looks in this build: it changes when anything that draws the map changes (the
+// styles, themes and skins, or the map engine). A picture of the map kept in a browser is only shown under the same
+// name (src/last-view.js), so a look that changed is never covered by a picture of the old one.
+function lookVersion() {
+  const hash = createHash('sha256');
+  const add = (path) => {
+    if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) add(join(path, name));
+    else hash.update(path.slice(ROOT.length).replaceAll(sep, '/')).update(readFileSync(path));
+  };
+  for (const part of ['src/style', 'src/themes', 'src/skins', 'src/theme/map-tokens.css', 'package-lock.json']) add(join(ROOT, part));
+  return hash.digest('hex').slice(0, 10);
+}
+const LOOK = lookVersion();
 
 // Serves data/*.pmtiles with HTTP range requests (PMTiles reads the file in pieces).
 function serveData() {
@@ -75,13 +90,15 @@ function openingView() {
   const script = (bundle) => {
     const o = JSON.parse(readFileSync(join(ROOT, 'demo', 'opening.json'), 'utf8'));
     const part = ({ z, x, y, index, tiles }, url, later) => ({ url, z, x, y, index, tiles, ...(later ? { later } : {}) });
-    const opening = { store: KEPT_STORE, zoom: o.zoom, pictures: o.pictures,
+    const opening = { store: KEPT_STORE, lastStore: LAST_VIEW_STORE, look: LOOK, zoom: o.zoom, pictures: o.pictures,
       worker: Object.keys(bundle ?? {}).filter((f) => /maplibre-gl-worker/.test(f)).map((f) => '/' + f)[0],
       code: Object.keys(bundle ?? {}).find((f) => /assets\/src-.*\.js$/.test(f)), // the big one, with the map itself
       files: [part(o.basemap, config.env.VITE_BASEMAP_URL ?? '/data/california.pmtiles'),
         part(o.roadDetails, config.env.VITE_ROAD_DETAILS_URL ?? '/data/traffic.pmtiles', true)] };
     const code = readFileSync(join(ROOT, 'demo', 'open.js'), 'utf8').replace(/^\s*\/\/.*\n/gm, '').trim();
-    return `<script>${code.replace(/\(OPENING\)$/, () => `(${JSON.stringify(opening)})`)}</script>`;
+    // The three functions that find and show a kept picture of the last view, as text: the same ones the map uses.
+    const shared = [lastViewKey, lastViewFromHash, showLastView].map((f) => f.toString().replace(/^\s*\/\/.*\n/gm, ''));
+    return `<script>${code.replace(/\(OPENING\)$/, () => `(${JSON.stringify(opening)}, ${shared.join(', ')})`)}</script>`;
   };
   return {
     name: 'aitt-opening-view',
@@ -104,6 +121,7 @@ function openingView() {
 
 export default defineConfig({
   plugins: [serveData(), openingView(), previewHeaders()],
+  define: { __AITT_LOOK__: JSON.stringify(LOOK) }, // demo/main.js names the look the same way the page does
   // data/ holds hundreds of thousands of large files; watching it for edits freezes the dev server.
   server: { watch: { ignored: ['**/data/**'] } },
   build: { rollupOptions: { input: { demo: 'demo/index.html', sim: 'demo/sim.html', editor: 'demo/editor.html' } } },

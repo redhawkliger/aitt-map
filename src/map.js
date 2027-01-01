@@ -14,6 +14,7 @@ import { PMTiles, Protocol } from 'pmtiles';
 import { KeptSource } from './kept.js';
 import { BLANK_PNG } from './blank-tile.js';
 import { indexPieces, pieceFor, tileAt, tilesInView } from './pieces.js';
+import { LAST_VIEW_STORE, lastViewKey, lastViewFromHash, showLastView, keepLastView } from './last-view.js';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 
 export const DEFAULT_CENTER = [-122.0436, 37.5934]; // Union City Blvd at Dyer St (trafficiq/contract example)
@@ -172,27 +173,47 @@ export const FEEL = { wheelZoomRate: 1 / 100, trackpadZoomRate: 1 / 70, fadeDura
 /**
  * @param {{container: HTMLElement, basemapUrl: string, style?: object|((url:string)=>object),
  *          center?: [number,number], zoom?: number, feel?: Partial<typeof FEEL>, hash?: boolean,
- *          controls?: boolean, onStyle?: (map: maplibregl.Map) => void}} opts
+ *          controls?: boolean, onStyle?: (map: maplibregl.Map) => void, lastView?: {theme: string}}} opts
  *        hash: keep the view in the web address (#zoom/lat/lon) so a link opens the same place.
  *        controls: zoom buttons, a compass that resets north, and a scale bar in feet/miles (default true).
  *        onStyle: called once, as soon as layers can be added (before the first tiles arrive), so a data layer
  *        loads alongside the base map instead of after it.
+ *        lastView: keep a picture of the base map in the visitor's browser and show it the next time the map opens at
+ *        the same view, until the live map has drawn (src/last-view.js). theme names the look and its version, for
+ *        example "day@3": change it whenever the base map looks different, so an old picture is never shown. A
+ *        picture is only taken while nothing but the base map shows (add your layers hidden, or after the first view).
  * @returns {Promise<maplibregl.Map>}
  */
 export async function createMap({ container, basemapUrl, style, center = DEFAULT_CENTER, zoom = DEFAULT_ZOOM,
-  feel = {}, hash = false, controls = true, onStyle }) {
+  feel = {}, hash = false, controls = true, onStyle, lastView }) {
   if (!hasWebGL()) {
+    globalThis.__aittLastView?.done(true);
     showMessage(container, "This browser can't draw the map (WebGL is off)");
     return null;
   }
   addProtocol();
   const absolute = new URL(basemapUrl, location.href).href;
   const start = (hash && viewFromHash(location.hash)) || { center, zoom }; // a shared link opens at its own place
+  // The picture this browser kept of the map at this very view, shown until the live map has drawn (src/last-view.js).
+  // A page may have put it up already, before this code arrived: that one is taken over if it is of the same view.
+  let picture = null;
+  try {
+    const early = globalThis.__aittLastView;
+    const key = lastView?.theme ? lastViewKey({ ...((hash && lastViewFromHash(location.hash)) || { center, zoom }),
+      width: container.clientWidth, height: container.clientHeight, ratio: globalThis.devicePixelRatio, file: absolute, theme: lastView.theme }) : null;
+    if (early && early.key !== key) early.done(true);
+    if (key) picture = early?.key === key ? early : showLastView({ key, store: LAST_VIEW_STORE, parent: container });
+  } catch { /* the map opens without a picture */ }
   await warmPieces(absolute, start.center, start.zoom, { width: container.clientWidth, height: container.clientHeight });
   const s = typeof style === 'function' ? style(absolute) : style ?? standInStyle(absolute);
   const f = { ...FEEL, ...feel };
   const map = new maplibregl.Map({ container, style: s, center, zoom, hash, fadeDuration: f.fadeDuration,
     attributionControl: { compact: false } });
+  if (picture) {
+    map.once('movestart', () => picture.done(true)); // a still picture over a moving map would look frozen
+    map.once('idle', () => picture.done());
+  }
+  if (lastView?.theme && Array.isArray(s?.layers)) keepLastView(map, { file: absolute, theme: lastView.theme, layers: s.layers.map((l) => l.id) });
   installPatterns(map); // theme fill patterns are drawn when a style first asks for one
   map.scrollZoom.setWheelZoomRate(f.wheelZoomRate);
   map.scrollZoom.setZoomRate(f.trackpadZoomRate);
@@ -227,7 +248,7 @@ export async function createMap({ container, basemapUrl, style, center = DEFAULT
     }, wait);
   };
   map.on('remove', () => clearTimeout(timer));
-  const goDown = () => { down = true; showMessage(container, 'Map data is offline'); };
+  const goDown = () => { down = true; picture?.done(true); showMessage(container, 'Map data is offline'); };
   map.on('error', (e) => {
     const fromBasemap = e.sourceId ? e.sourceId === 'basemap' : (e.error?.message ?? '').includes(absolute);
     if (!fromBasemap) return;

@@ -3,10 +3,18 @@
 //  - shows a picture of that view in the chosen style, until the live map underneath has drawn the same thing;
 //  - asks for the map pieces of that view now, all at once: where they are in the file is known when the site is built.
 //    src/kept.js hands them to the map. A position that no longer fits is simply never asked for by the map.
-// Any other link (another place, zoom, data or skin) opens as before.
-(function (OPENING) {
+// A link to another place gets the picture this browser kept the last time the map opened at that very view, if it
+// has one (src/last-view.js, whose three functions are handed in here as they are). Any other link opens as before.
+(function (OPENING, lastViewKey, lastViewFromHash, showLastView) {
   var q = new URLSearchParams(location.search);
   var has = function (k) { return q.has(k); };
+  var linked = lastViewFromHash(location.hash);
+  if (linked && innerWidth && innerHeight && !['center', 'zoom', 'pitch', 'basemap', 'skin', 'stateShields', 'terrain'].some(has)) {
+    linked.width = innerWidth; linked.height = innerHeight; linked.ratio = devicePixelRatio;
+    linked.file = new URL(OPENING.files[0].url, location.href).href;
+    linked.theme = (q.get('theme') || 'day') + '@' + OPENING.look;
+    window.__aittLastView = showLastView({ key: lastViewKey(linked), store: OPENING.lastStore, fixed: true });
+  }
   if (location.hash.indexOf('/') > 0 || ['center', 'zoom', 'pitch', 'basemap'].some(has)) return;
   var w = innerWidth, h = innerHeight;
   if (!w || !h) return;

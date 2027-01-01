@@ -54,7 +54,12 @@ if (TERRAIN) await warmPieces(abs(TERRAIN), linked?.center ?? center ?? DEFAULT_
 const converted = Promise.all((q.get('layer')?.split(',') ?? []).filter(Boolean).map((address, i) =>
   convertedLayer(dataUrl(address, '', env), { color: IMPORT_COLORS[i % IMPORT_COLORS.length] })
     .catch((err) => { console.warn('Layer not shown:', err.message); return null; })));
+// A picture of the base map at this view is kept in the browser and shown on the next visit to the same view
+// (src/last-view.js). Not where the page already has a prepared picture of the opening view, and not for a look the
+// name below does not tell apart (an own skin, no state shields, ground shading).
+const lastView = !window.__opening && !['skin', 'stateShields', 'terrain'].some((k) => q.has(k)) ? { theme: `${theme.id}@${__AITT_LOOK__}` } : undefined;
 const map = await createMap({
+  lastView,
   onStyle: (m) => converted.then((list) => { for (const l of list) if (l) addDataLayer(m, l.spec); }),
   container: document.getElementById('map'),
   basemapUrl: BASEMAP,

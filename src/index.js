@@ -4,6 +4,7 @@ export * as maplibregl from 'maplibre-gl';
 export const VERSION = '1.1.0';
 export { createMap, setGround3D, warmPieces, viewFromHash, FEEL, hasWebGL, standInStyle, ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM } from './map.js';
 export { indexPieces, pieceFor, tileBounds, tileAt } from './pieces.js';
+export { lastViewKey, lastViewFromHash, showLastView, lastViewSaved, LAST_VIEW_STORE } from './last-view.js';
 export { buildStyle, VARIANTS, FONTS, MAP_SLOTS, TERRAIN_ATTRIBUTION } from './style/build.js';
 export { readTokens } from './style/tokens.js';
 export { SKINS, checkSkin, useSkin, loadSkin, skinStyle, lintStyle, contrast } from './style/skin.js';
