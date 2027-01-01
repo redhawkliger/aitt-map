@@ -318,7 +318,7 @@ async function main() {
     for (const kind of ['first', 'repeat']) kept.push({ label, url, verdict: verdict(runs[kind], kind), slow: slowPhaseOfBatch(runs[kind]) });
   }
 
-  const date = new Date().toISOString().slice(0, 10);
+  const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10); // the date here, not in Greenwich
   const text = [
     `# Load check, ${date}`, '',
     'Real Google Chrome, visible window 1440 by 900, graphics card on. Milliseconds from the start of the page load.',
