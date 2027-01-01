@@ -25,33 +25,6 @@ export function tileAt(lon, lat, zoom) {
   return [clamp(((lon + 180) / 360) * n), clamp(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)];
 }
 
-/**
- * The tiles a flat, north-up map shows in a window, the ones nearest the middle first: what the map will ask for when
- * it opens there. Tiles are 512 px at whole zooms; past `maxzoom` the deepest tiles are stretched.
- * @param {[number, number]} center  lon, lat
- * @param {number} width   of the window, in CSS px
- * @param {number} height
- * @param {number} [most]  never more than this many (a very large window gets the middle ones)
- * @returns {{z: number, x: number, y: number}[]}
- */
-export function tilesInView(center, zoom, width, height, maxzoom = 24, most = 24) {
-  const z = Math.max(0, Math.min(Math.floor(zoom), maxzoom));
-  const n = 2 ** z;
-  const size = 512 * 2 ** (zoom - z); // px one tile takes on screen
-  const r = (center[1] * Math.PI) / 180;
-  const cx = ((center[0] + 180) / 360) * n;
-  const cy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
-  const out = [];
-  const seen = new Set(); // a window wider than the world shows the same tile twice
-  for (let x = Math.floor(cx - width / 2 / size); x <= Math.floor(cx + width / 2 / size); x++) {
-    for (let y = Math.max(0, Math.floor(cy - height / 2 / size)); y <= Math.min(n - 1, Math.floor(cy + height / 2 / size)); y++) {
-      const tile = { z, x: ((x % n) + n) % n, y, far: (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 };
-      if (!seen.has(tile.x + '/' + y)) { seen.add(tile.x + '/' + y); out.push(tile); }
-    }
-  }
-  return out.sort((a, b) => a.far - b.far).slice(0, most).map(({ far, ...tile }) => tile);
-}
-
 const key = (z, x, y) => `${z}/${x}/${y}`;
 
 /**
