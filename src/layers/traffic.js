@@ -29,6 +29,14 @@ export const ICON_PX = { small: 16, large: 20 };
 export const CROSSWALK_PX16 = 3;
 export const STOP_LINE_PX16 = 0.7;
 
+/** Lane lines: a road has at most this many lanes drawn (one line between each two). */
+export const MAX_LANES = 8;
+/** A lane line's width in map px at zoom 16 (about 0.3 m: wider than paint, so it shows at zoom 17), and each line of a double yellow. */
+export const LANE_LINE_PX16 = 0.3;
+export const CENTRE_LINE_PX16 = 0.25;
+// The road classes of the base map, by OpenStreetMap highway value: lane lines are spaced across the road as it is drawn.
+const LANE_CLASSES = { highway: ['motorway', 'trunk'], major: ['primary', 'secondary', 'tertiary'], minor: ['residential', 'unclassified', 'living_street'] };
+
 // Each icon: the token slots it uses and how to draw it on an s x s canvas (s is in picture pixels). `close: true`
 // marks a sign shown only from LEGS_FROM; `px` is its own width on screen where ICON_PX does not suit it.
 export const TRAFFIC_ICONS = {
@@ -163,9 +171,17 @@ export function installTrafficIcons(map, tokens) {
  *        the kerb, in the theme's own road colours), one crosswalk across each leg and a stop line before it, in the
  *        `marks` colour for the road they lie on. They are cut to the road widths of the Streets theme
  *        (scripts/controls.mjs, intersections), so only a theme that draws its roads that wide may ask for them.
+ *        laneLines: {from, white, yellow, widths: {highway, major, minor}, quiet}: lane lines from this zoom, only on a
+ *        street whose lane count is in the data (a street without one gets no line). A white dashed line between two
+ *        lanes going the same way. A double yellow line between the two directions, only on a street that is not
+ *        one-way (a divided road is two one-way streets in the data), and only where the data says where the middle
+ *        is: lanes:forward and lanes:backward that add up to the count, or an even count. An odd count without them
+ *        (a middle turn lane, or two lanes one way and one the other) gets no lines at all. widths: the px at zoom 16
+ *        each class of road is drawn. At a signal the lines stop short of the crosswalk (needs `intersections`).
+ *        quiet: true when the page shows its own data (crash columns): the lane lines fade to laneLines.quiet.
  */
 export function trafficLayer(tokens, variant, url, look = {}) {
-  const { bike, lanes: lanesLook, intersections: ix } = look ?? {};
+  const { bike, lanes: lanesLook, intersections: ix, laneLines: ll, quiet } = look ?? {};
   const t = (slot) => tokens[`--map-${variant}-${slot}`];
   // The small picture below LEGS_FROM, the large one from it; each is shown at its own size or a little larger.
   // (A sign is not on the map below LEGS_FROM, so the small picture it does not have is never asked for.)
@@ -192,6 +208,35 @@ export function trafficLayer(tokens, variant, url, look = {}) {
     groundLayer('traffic-stop-line', 'line', part('stop'), { 'line-color': ['case', onMajor, ix.marks.major, ix.marks.minor],
       'line-width': ground(STOP_LINE_PX16) }),
   ];
+  const laneLayers = [];
+  if (ll) {
+    const n = ['get', 'lanes'];
+    const oneway = ['in', ['coalesce', ['get', 'oneway'], ''], ['literal', ['yes', '-1']]];
+    const split = ['all', ['has', 'lanes_fwd'], ['has', 'lanes_bwd'], ['==', ['+', ['get', 'lanes_fwd'], ['get', 'lanes_bwd']], n]];
+    const even = ['==', ['%', n, 2], 0];
+    // How many lanes lie left of the middle line (in the way the street is mapped); -1 when there is no middle line.
+    const centre = ['case', oneway, -1, split, ['get', 'lanes_bwd'], even, ['/', n, 2], -1];
+    const drawn = ['all', ['has', 'lanes'], ['>=', n, 2], ['<=', n, MAX_LANES], ['in', ['get', 'highway'], ['literal', Object.values(LANE_CLASSES).flat()]],
+      ['any', oneway, split, even]];
+    const width16 = ['match', ['get', 'highway'], LANE_CLASSES.highway, ll.widths.highway, LANE_CLASSES.major, ll.widths.major, ll.widths.minor];
+    // The line after lane i, counted from the left edge: (i / lanes - 1/2) of the road's width right of its middle.
+    const offset = (i) => { const at16 = ['*', ['-', ['/', i, n], 0.5], width16]; return ['interpolate', ['exponential', 2], ['zoom'], 16, at16, 22, ['*', at16, 64]]; };
+    const opacity = ['interpolate', ['linear'], ['zoom'], ll.from, 0, ll.from + 0.5, quiet ? ll.quiet ?? 0.3 : 1];
+    const line = (id, filter, paint) => ({ id, type: 'line', source: SRC, 'source-layer': 'streets', minzoom: ll.from, metadata: { under: 'labels' }, filter,
+      layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { ...paint, 'line-opacity': opacity } });
+    for (let i = 1; i < MAX_LANES; i++) laneLayers.push(line(`traffic-lane-${i}`, ['all', drawn, ['>', n, i], ['!=', centre, i]],
+      { 'line-color': ll.white, 'line-width': ground(LANE_LINE_PX16), 'line-offset': offset(i), 'line-dasharray': [10, 30] }));
+    laneLayers.push(line('traffic-lane-centre', ['all', drawn, ['>', centre, 0], ['<', centre, n]],
+      { 'line-color': ll.yellow, 'line-width': ground(CENTRE_LINE_PX16), 'line-gap-width': ground(CENTRE_LINE_PX16 * 1.4), 'line-offset': offset(centre) }));
+    // At a signal the lane lines stop: a patch of road surface over each leg, from the middle of the intersection to
+    // as far again beyond the crosswalk. Side-street patches first, so the main road's surface runs through.
+    if (ix) laneLayers.push({ ...groundLayer('traffic-lane-end', 'line', part('crosswalk'), { 'line-color': ['case', onMajor, ix.road.major, ix.road.minor],
+      'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, ['case', onMajor, 20, 18], 22, ['case', onMajor, 1280, 1152]] },
+      { 'line-cap': 'butt', 'line-sort-key': ['case', onMajor, 1, 0] }), minzoom: Math.max(ix.from, ll.from) });
+  }
+  // The lines go over the corners and under the crosswalks and stop lines.
+  const marksAt = intersections.findIndex((l) => l.id === 'traffic-crosswalk');
+  if (laneLayers.length) intersections.splice(marksAt < 0 ? intersections.length : marksAt, 0, ...laneLayers);
   const lanes = ['concat', ['to-string', ['get', 'lanes']], ['case', ['==', ['get', 'lanes'], 1], ' lane', ' lanes']];
   return {
     id: SRC, name: 'Road details', group: 'data', visible: true, opacity: 1,
