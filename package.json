@@ -1,10 +1,15 @@
 {
   "name": "@aitt/map",
-  "version": "0.1.0",
-  "description": "Map kit for AI Transportation Tools: California basemap, Signal Flow style, layers, measure",
+  "version": "1.1.0",
+  "description": "The map for AI Transportation Tools apps: US basemap, search, layers, your own layers, measure, terrain",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./style.css": "./src/theme/index.css",
+    "./theme/*.css": "./src/theme/*.css",
+    "./skins/*.json": "./src/skins/*.json",
+    "./themes/*.json": "./src/themes/*.json",
+    "./package.json": "./package.json"
   },
   "files": [
     "public/fonts",
@@ -16,10 +21,22 @@
     "build": "vite build",
     "preview": "vite preview",
     "basemap": "node scripts/get-basemap.mjs",
-    "test": "vitest run && playwright test",
+    "basemap:us": "node scripts/get-us-basemap.mjs",
+    "check:us": "node scripts/check-us-basemap.mjs",
+    "search:build": "node scripts/build-search.mjs",
+    "photon": "node scripts/run-photon.mjs",
+    "terrain:us": "node scripts/get-us-terrain.mjs",
+    "test": "vitest run && node scripts/run-e2e.mjs",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "traffic": "node scripts/get-traffic.mjs",
+    "layer": "node scripts/convert-layer.mjs",
+    "skin:check": "node scripts/check-skin.mjs",
+    "app:check": "node scripts/check-app.mjs",
+    "keys:check": "node scripts/check-no-paid-keys.mjs",
+    "pack:local": "node scripts/pack-local.mjs",
+    "check:files": "node scripts/check-map-files.mjs",
+    "opening": "node scripts/make-opening.mjs",
     "upload": "node scripts/upload-r2.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
   },
@@ -27,14 +44,22 @@
     "@protomaps/basemaps": "^5.7.2",
     "@turf/area": "^7.4.0",
     "@turf/length": "^7.4.0",
+    "fflate": "^0.8.3",
+    "maplibre-contour": "^0.2.0",
     "maplibre-gl": "^6.18.0",
-    "pmtiles": "^4.5.0"
+    "pmtiles": "^4.5.0",
+    "proj4": "^2.23.0",
+    "shpjs": "^6.2.0"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",
     "@aws-sdk/lib-storage": "^3.1169.0",
+    "@mapbox/vector-tile": "3.0.0",
     "@maplibre/maplibre-gl-style-spec": "^26.8.0",
     "@playwright/test": "^1.65.1",
+    "geowright": "0.1.1",
+    "pbf": "5.1.2",
+    "sharp": "^0.35.5",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
     "wrangler": "^4.163.0"

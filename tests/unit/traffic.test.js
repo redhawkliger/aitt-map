@@ -33,12 +33,14 @@ describe('traffic-control layer', () => {
     expect(colorsIn(t.layers).filter((c) => !allowed.has(c))).toEqual([]);
     for (const icon of Object.values(TRAFFIC_ICONS)) for (const slot of icon.slots) expect(MAP_SLOTS).toContain(slot);
   });
-  it('signals, stop and yield signs, crosswalks, bike lanes, bus stops and lane/speed labels are all drawn', () => {
+  it('signals, stop and yield signs, bike lanes, bus stops and lane/speed labels are all drawn; crosswalks are not', () => {
     const t = trafficLayer(tokens, 'night', URL_);
     const ids = t.layers.map((l) => l.id);
     for (const id of ['traffic-bike', 'traffic-control', 'traffic-bus', 'traffic-lanes-label']) expect(ids).toContain(id);
-    const icons = JSON.stringify(t.layers.find((l) => l.id === 'traffic-control').layout['icon-image']);
-    for (const k of ['traffic_signals', 'stop', 'give_way', 'crossing']) expect(icons).toContain(k);
+    const kinds = JSON.stringify(t.layers.find((l) => l.id === 'traffic-control').filter);
+    for (const k of ['traffic_signals', 'stop', 'give_way']) expect(kinds).toContain(k);
+    expect(kinds).not.toContain('"crossing"');
+    expect(Object.keys(TRAFFIC_ICONS)).not.toContain('crossing');
     expect(t.group).toBe('data');
     expect(t.name).toBe('Road details');
   });

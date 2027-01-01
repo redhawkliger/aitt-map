@@ -1,0 +1,3 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"apn":"087-0021-004","acres":1.5},"geometry":{"type":"Polygon","coordinates":[[[-122.0440,37.5930],[-122.0430,37.5930],[-122.0430,37.5938],[-122.0440,37.5938],[-122.0440,37.5930]]]}},
+{"type":"Feature","properties":{"apn":"087-0021-005","acres":0.8},"geometry":{"type":"Polygon","coordinates":[[[-122.0430,37.5930],[-122.0424,37.5930],[-122.0424,37.5938],[-122.0430,37.5938],[-122.0430,37.5930]]]}}]}

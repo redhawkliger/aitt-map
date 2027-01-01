@@ -100,18 +100,20 @@ function addLayers() {
     paint: { 'fill-extrusion-color': speedColor, 'fill-extrusion-height': 1.5, 'fill-extrusion-base': 0.3, 'fill-extrusion-opacity': 0.95 } });
 }
 
+let redraw = false;
 let running = true, linksOn = true, last = performance.now(), t = 0, frame = 0;
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (running && links.length) {
-    t += dt;
+  if ((running || redraw) && links.length) {
+    if (redraw) { redraw = false; frame = 0; } // new vehicles or a new style: drawn once even while paused
+    if (running) t += dt;
     const feats = [];
     for (const l of links) l.mph.length = 0;
     for (const c of cars) {
       let p = at(c.link, c.s);
       const v = speed(c, p, t);
-      c.s += v * dt * c.dir;
+      if (running) c.s += v * dt * c.dir;
       if (c.s < 0 || c.s > c.link.len) { spawn(c); p = at(c.link, c.s); }
       p = at(c.link, c.s);
       const sdx = p.dx * c.dir, sdy = p.dy * c.dir;
@@ -135,6 +137,7 @@ function tick(now) {
 function reset() {
   buildLinks();
   cars = links.length ? Array.from({ length: COUNT }, () => spawn()) : [];
+  redraw = true;
   hud.querySelector('[data-count]').textContent = `${cars.length} vehicles on ${links.length} road links`;
 }
 
@@ -143,7 +146,7 @@ const hud = document.createElement('div');
 hud.className = 'aitt-layer-panel aitt-sim';
 hud.innerHTML = `<div class="aitt-layer-body">
   <div class="aitt-layer-group-name">Traffic playback · demo data</div>
-  <div class="aitt-sim-row"><button type="button" class="aitt-seg-btn" data-play aria-pressed="true">Pause</button>
+  <div class="aitt-sim-row"><button type="button" class="aitt-seg-btn" data-play>Pause</button>
     <label class="aitt-layer-line">Link speeds <input type="checkbox" role="switch" class="aitt-switch" data-links checked></label></div>
   <div class="aitt-sim-legend"><span style="--c:${COLORS.fast}">45+ mph</span><span style="--c:${COLORS.mid}">25–45</span><span style="--c:${COLORS.slow}">under 25</span></div>
   <div class="aitt-sim-count" data-count></div></div>`;
@@ -151,17 +154,21 @@ map.getContainer().appendChild(hud);
 hud.querySelector('[data-play]').addEventListener('click', (e) => {
   running = !running;
   e.target.textContent = running ? 'Pause' : 'Play';
-  e.target.setAttribute('aria-pressed', String(running));
 });
 hud.querySelector('[data-links]').addEventListener('change', (e) => {
   linksOn = e.target.checked;
+  redraw = true;
   if (map.getLayer('sim-links')) map.setLayoutProperty('sim-links', 'visibility', linksOn ? 'visible' : 'none');
 });
 
 addLayers();
-map.on('style.load', addLayers); // a style switch drops our layers; put them back
+map.on('style.load', () => { addLayers(); redraw = true; }); // a style switch drops our layers; put them back
 let pending;
-map.on('moveend', () => { clearTimeout(pending); pending = setTimeout(() => map.once('idle', reset), 300); });
+// New place, new vehicles, once its roads are in. Not on "idle": the map never is while vehicles move.
+const whenRoadsAreIn = () => { if (map.isSourceLoaded('basemap')) reset(); else pending = setTimeout(whenRoadsAreIn, 200); };
+map.on('moveend', () => { clearTimeout(pending); pending = setTimeout(whenRoadsAreIn, 300); });
 reset();
+// Opened while the map data was away: start once the roads are in.
+map.on('sourcedata', (e) => { if (!links.length && e.sourceId === 'basemap' && e.tile) { clearTimeout(pending); pending = setTimeout(whenRoadsAreIn, 300); } });
 requestAnimationFrame(tick);
 window.__sim = { cars: () => cars.length, links: () => links.length };

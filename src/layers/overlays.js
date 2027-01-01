@@ -39,8 +39,9 @@ const tokenFn = (tokens, variant) => (slot) => tokens[`--map-${variant}-${slot}`
 /**
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {string} variant
- * @param {{id: string, name: string, data: object, color?: object, radius?: number|object, label?: string, visible?: boolean}} o
+ * @param {{id: string, name: string, data: object, color?: object, radius?: number|object, label?: string, visible?: boolean, shieldsAvoid?: boolean}} o
  *   label: a property to print next to each point (shown from zoom 14).
+ *   shieldsAvoid: route shields keep clear of the points (on unless set to false).
  */
 export function pointsLayer(tokens, variant, o) {
   const t = tokenFn(tokens, variant);
@@ -55,7 +56,7 @@ export function pointsLayer(tokens, variant, o) {
       'text-anchor': 'left', 'text-offset': [0.9, 0], 'text-optional': true },
     paint: { 'text-color': t('label-road-major'), 'text-halo-color': t('label-halo'), 'text-halo-width': 1.6 },
   });
-  return spec(o, layers, (v) => pointsLayer(tokens, v, o).layers);
+  return { ...spec(o, layers, (v) => pointsLayer(tokens, v, o).layers), shieldsAvoid: o.shieldsAvoid ?? true };
 }
 
 /**

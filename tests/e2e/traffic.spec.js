@@ -15,12 +15,13 @@ async function ready(page, url) {
 }
 const drawn = (page, layer) => page.evaluate((l) => window.__map.queryRenderedFeatures({ layers: [l] }).length, layer);
 
-test('signals and crosswalks show at an Alvarado-Niles Road intersection', async ({ page }) => {
+test('signals show at an Alvarado-Niles Road intersection, crosswalk icons do not', async ({ page }) => {
   const missing = await ready(page, '/demo/?center=-122.0436,37.5934&zoom=17');
   expect(await drawn(page, 'traffic-control')).toBeGreaterThan(0);
   const kinds = await page.evaluate(() => [...new Set(window.__map.queryRenderedFeatures({ layers: ['traffic-control'] })
     .map((f) => f.properties.kind))]);
   expect(kinds).toContain('traffic_signals');
+  expect(kinds).not.toContain('crossing');
   expect(missing).toEqual([]);
 });
 

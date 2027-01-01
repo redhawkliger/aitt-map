@@ -16,6 +16,7 @@ const EFFECTS = {
   // Report: a quiet, flat base for study figures; no shop icons.
   report: { dark: false, noPois: true },
 };
+import { shieldLayer } from './shields.js';
 export const FONTS = { regular: 'Overpass Regular', semibold: 'Overpass SemiBold', bold: 'Overpass Bold', italic: 'Overpass Italic' };
 export const MAP_SLOTS = [
   'bg', 'earth', 'water', 'water-label', 'park', 'wood', 'scrub', 'sand', 'school', 'hospital', 'industrial',
@@ -99,6 +100,30 @@ function readableLabels(l) {
   return l;
 }
 
+// State names: the stock style shows only the two-letter code below zoom 6 ("CA") and lets cities push it off the
+// map. Ours spells the name out from zoom 4, wraps two-word names, and may sit beside its point when the spot on
+// top of it is taken, so every state is named when the whole country is on screen.
+/** Credit for the ground heights: Mapterhorn asks for a link to its attribution page, which lists every source. */
+export const TERRAIN_ATTRIBUTION = '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a> (USGS 3DEP, Copernicus DEM)';
+
+/** [name, code, lon, lat, the zoom from which the tiles carry the name themselves (the District never is)]. */
+// The Northeast is crowded when the whole country is on screen, so these sit just off the coast, as in an atlas.
+export const EXTRA_STATE_NAMES = [['New Jersey', 'NJ', -73.5, 39.75, 5], ['Maryland', 'MD', -74.4, 38.2, 5],
+  ['Rhode Island', 'RI', -70.9, 40.95, 6], ['District of Columbia', 'DC', -77.02, 38.89, 8]];
+const stateNameSource = () => ({ type: 'geojson', data: { type: 'FeatureCollection', features: EXTRA_STATE_NAMES.map(([name, ref, lon, lat, until], i) => (
+  { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { kind: 'region', name, 'name:en': name, ref, until, sort_key: i } })) } });
+
+function stateNames(l) {
+  const field = l.layout?.['text-field'];
+  return { ...l, layout: { ...l.layout,
+    'text-field': Array.isArray(field) && field[0] === 'step' && field[3] === 6 ? [...field.slice(0, 3), 4, ...field.slice(4)] : field,
+    'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 4, 10.5, 6, 13, 8, 16],
+    'text-variable-anchor-offset': ['center', [0, 0], 'top', [0, 0.3], 'bottom', [0, -0.3], 'left', [0.3, 0], 'right', [-0.3, 0],
+      'top-left', [0.3, 0.3], 'top-right', [-0.3, 0.3], 'bottom-left', [0.3, -0.3], 'bottom-right', [-0.3, -0.3],
+      'top', [0, 1.2], 'bottom', [0, -1.2], 'left', [1.5, 0], 'right', [-1.5, 0]],
+    'text-padding': 0, 'text-max-width': 5, 'text-line-height': 1.05 } };
+}
+
 // Roads: the stock Protomaps widths are drawn for a light, busy map; on ours they read as hairlines. Every road and
 // casing width is scaled up, keeping the stock curve across zooms.
 const ROAD_WIDTH = 1.45;
@@ -120,20 +145,37 @@ function widerRoads(l) {
  * The MapLibre style for one variant; every colour comes from the tokens.
  * @param {Record<string,string>} tokens  from readTokens()
  * @param {'night'|'day'|'plan'|'neon'|'matrix'|'ember'|'cyber'|'report'} variant
- * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string}} opts
+ * @param {{basemapUrl: string, glyphs?: string, sprite?: string, attribution?: string, globe?: boolean, buildings3d?: boolean,
+ *          terrain?: {url: string, attribution?: string, hillshade?: boolean, threeD?: boolean, exaggeration?: number}}} opts
  *        basemapUrl is the full pmtiles:// URL; glyphs and sprite must be absolute URLs.
+ *        terrain: ground heights (scripts/get-us-terrain.mjs). url is the full pmtiles:// URL of its pieces list;
+ *        hillshade (default on) shades the hills; threeD lifts the ground so a tilted view shows real slopes.
+ *        globe: the zoomed-out map is a globe. buildings3d: 3D buildings from zoom 15 in any skin.
  */
-export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '' }) {
-  if (!VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
+export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attribution = '', terrain = null, globe = false, buildings3d = false, stateShields = true }) {
+  // `variant` may also be a skin: one JSON file with every colour and the effects (src/skins/, src/style/skin.js).
+  const skin = variant && typeof variant === 'object' ? variant : null;
+  if (!skin && !VARIANTS.includes(variant)) throw new Error(`Unknown variant ${variant}`);
   const t = (slot) => {
-    const v = tokens[`--map-${variant}-${slot}`];
-    if (!v) throw new Error(`Missing map token --map-${variant}-${slot}`);
+    const v = skin ? skin.colors?.[slot] : tokens[`--map-${variant}-${slot}`];
+    if (!v) throw new Error(skin ? `Skin "${skin.id}" has no colour "${slot}"` : `Missing map token --map-${variant}-${slot}`);
     return v;
   };
+  const fx = skin ? { ...skin.effects, dark: !!skin.dark } : { ...EFFECTS[variant], noPois: variant === 'plan' || EFFECTS[variant].noPois };
   const origin = globalThis.location?.origin ?? 'http://localhost';
   let ls = layers('basemap', flavorFrom(t), { lang: 'en' }).map((l) =>
     l.layout?.['text-font'] ? { ...l, layout: { ...l.layout, 'text-font': swapFonts(l.layout['text-font']) } } : l);
   ls = ls.map(readableLabels).map(widerRoads);
+  // State names go on top of every other label, so they are placed first and never lose their spot to a city.
+  ls = [...ls.filter((l) => l.id !== 'places_region'), ...ls.filter((l) => l.id === 'places_region').map(stateNames)];
+  // Four names the tiles do not carry when zoomed out: drawn from our own points until the tiles take over.
+  const region = ls.find((l) => l.id === 'places_region');
+  if (region) {
+    for (const until of [...new Set(EXTRA_STATE_NAMES.map((s) => s[4]))]) {
+      const { 'source-layer': _, ...rest } = region;
+      ls.push({ ...rest, id: `places_region_extra_${until}`, source: 'state-names', minzoom: 3, maxzoom: until, filter: ['==', ['get', 'until'], until] });
+    }
+  }
   // Crisp building edges, like the big maps: a hairline around every footprint from z15.
   const bAt = ls.findIndex((l) => l.id === 'buildings');
   if (bAt > -1) {
@@ -149,11 +191,10 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
   }
   // POI icons arrive pre-coloured in the sprite, so tokens can't recolour them: none on the plan sheet, and only
   // from z17 elsewhere, so a city view isn't buried in shop icons.
-  ls = variant === 'plan' || EFFECTS[variant].noPois ? ls.filter((l) => l.id !== 'pois')
+  ls = fx.noPois ? ls.filter((l) => l.id !== 'pois')
     : ls.map((l) => (l.id === 'pois' ? { ...l, minzoom: Math.max(17, l.minzoom ?? 0) } : l));
-  const fx = EFFECTS[variant];
   const height = ['coalesce', ['get', 'height'], 6];
-  if (fx.threeD) {
+  if (fx.threeD || buildings3d) {
     // 3D buildings from z15: flat footprints below, extruded blocks above.
     ls = ls.flatMap((l) => l.id !== 'buildings' ? [l] : [
       { ...l, maxzoom: 15 },
@@ -186,14 +227,29 @@ export function buildStyle(tokens, variant, { basemapUrl, glyphs, sprite, attrib
     const at = ls.findIndex((l) => l.id === `${id}_casing_early` || l.id === `${id}_casing` || l.id === id);
     ls.splice(at, 0, glow);
   }
-  const night = fx.threeD; // sky, fog and light go with the tilted 3D views
+  // Route numbers sit on the shared shields: the real shape for each kind of route (src/style/shields.js).
+  ls = ls.map((l) => (l.id === 'roads_shields' ? shieldLayer(l, { stateShields, font: FONTS.semibold }) : l));
+  // Hill shading: drawn over the land colours and under water, roads and names, so nothing is harder to read.
+  if (terrain && terrain.hillshade !== false) {
+    const at = ls.findIndex((l) => l.id === 'water');
+    ls.splice(at < 0 ? 1 : at, 0, { id: 'hillshade', type: 'hillshade', source: 'terrain',
+      paint: { 'hillshade-exaggeration': fx.dark ? 0.3 : 0.4, 'hillshade-illumination-direction': 315,
+        'hillshade-shadow-color': fx.dark ? '#000000' : '#4A4E55', 'hillshade-accent-color': fx.dark ? '#000000' : '#4A4E55',
+        'hillshade-highlight-color': fx.dark ? '#8891A0' : '#FFFFFF' } });
+  }
+  const dem = (url) => ({ type: 'raster-dem', url, tileSize: 512, encoding: 'terrarium', attribution: terrain.attribution ?? TERRAIN_ATTRIBUTION });
+  const night = fx.threeD || buildings3d || globe || !!terrain?.threeD; // sky, fog and light go with the tilted 3D views
   return {
     version: 8,
-    name: `aitt-${variant}`,
+    name: `aitt-${skin?.id ?? variant}`,
     glyphs: glyphs ?? `${origin}/fonts/{fontstack}/{range}.pbf`,
     sprite: sprite ?? `${origin}/sprites/v4/${fx.dark ? 'dark' : 'light'}`,
-    sources: { basemap: { type: 'vector', url: basemapUrl, attribution } },
+    sources: { basemap: { type: 'vector', url: basemapUrl, attribution }, 'state-names': stateNameSource(),
+      // MapLibre wants the 3D ground and the hill shading on two sources, or the shading shows seams.
+      ...(terrain ? { terrain: dem(terrain.url) } : {}), ...(terrain?.threeD ? { 'terrain-3d': dem(terrain.url) } : {}) },
     layers: ls,
+    ...(terrain?.threeD ? { terrain: { source: 'terrain-3d', exaggeration: terrain.exaggeration ?? 1 } } : {}),
+    ...(globe ? { projection: { type: 'globe' } } : {}),
     ...(night ? {
       sky: { 'sky-color': t('sky'), 'horizon-color': t('haze'), 'fog-color': t('haze'),
         'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 },

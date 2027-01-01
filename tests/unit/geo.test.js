@@ -35,7 +35,6 @@ describe('measure geometry', () => {
     expect(formatMeasure(12000, 'distance', 'ft')).toBe('12,000 ft (2.27 mi)');
     expect(formatMeasure(40000, 'area', 'ft')).toBe('40,000 sq ft');
     expect(formatMeasure(87120, 'area', 'ft')).toBe('2.00 acres');
-    expect(formatMeasure(64.2, 'width', 'ft')).toBe('64 ft');
     expect(formatMeasure(19.6, 'distance', 'm')).toBe('20 m');
   });
 });

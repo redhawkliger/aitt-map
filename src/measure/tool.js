@@ -6,19 +6,20 @@ const LAYERS = ['aitt-measure-fill', 'aitt-measure-casing', 'aitt-measure-line',
 // current measurement may turn it back on, so switching Distance -> Area doesn't re-enable it under the new one.
 const SESSIONS = new WeakMap();
 
-const HINT = { distance: 'Tap to add points', area: 'Tap 3 or more corners', width: 'Tap the other curb' };
+const HINT = { distance: 'Tap to add points', area: 'Tap 3 or more corners' };
 
 /**
  * Measure on the map. A click or tap adds a point; a drag pans as usual (MapLibre sends no click after a drag);
- * a double-click / double-tap or finish() ends it; Esc cancels. 'width' takes exactly two points and ends itself.
+ * a double-click / double-tap or finish() ends it; Esc cancels.
  * @param {import('maplibre-gl').Map} map
- * @param {'distance'|'area'|'width'} mode
- * @param {{units?: 'ft'|'m', color?: string, halo?: string, onChange?: (s: {value: number, text: string,
+ * @param {'distance'|'area'} mode
+ * @param {{units?: 'ft'|'m', color?: string, halo?: string, colors?: () => {color?: string, halo?: string}, onChange?: (s: {value: number, text: string,
  *          points: number, done: boolean, cancelled?: boolean}) => void}} [opts]
+ *        colors: asked each time the measurement is put on a map style, so it follows a style change.
  * @returns {{stop(): void, finish(): void, value(): number, points(): [number,number][], mode: string}}
  */
-export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo = '#0B0E11', onChange } = {}) {
-  if (!['distance', 'area', 'width'].includes(mode)) throw new Error(`Unknown measure mode ${mode}`);
+export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo = '#0B0E11', colors, onChange } = {}) {
+  if (!['distance', 'area'].includes(mode)) throw new Error(`Unknown measure mode ${mode}`);
   const pts = [];
   let done = false;
   let stopped = false;
@@ -37,16 +38,18 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
   function draw() {
     if (stopped) return;
     if (!map.getSource(SRC)) {
+      const c = colors?.() ?? {};
+      const now = { color: c.color ?? color, halo: c.halo ?? halo };
       map.addSource(SRC, { type: 'geojson', data: data() });
       const poly = ['==', ['geometry-type'], 'Polygon'];
       const line = ['==', ['geometry-type'], 'LineString'];
-      map.addLayer({ id: LAYERS[0], type: 'fill', source: SRC, filter: poly, paint: { 'fill-color': color, 'fill-opacity': 0.14 } });
+      map.addLayer({ id: LAYERS[0], type: 'fill', source: SRC, filter: poly, paint: { 'fill-color': now.color, 'fill-opacity': 0.14 } });
       map.addLayer({ id: LAYERS[1], type: 'line', source: SRC, filter: line,
-        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': halo, 'line-width': 6, 'line-opacity': 0.7 } });
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': now.halo, 'line-width': 6, 'line-opacity': 0.7 } });
       map.addLayer({ id: LAYERS[2], type: 'line', source: SRC, filter: line,
-        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': 3 } });
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': now.color, 'line-width': 3 } });
       map.addLayer({ id: LAYERS[3], type: 'circle', source: SRC, filter: ['==', ['geometry-type'], 'Point'],
-        paint: { 'circle-radius': 5, 'circle-color': '#FFFFFF', 'circle-stroke-color': color, 'circle-stroke-width': 2.5 } });
+        paint: { 'circle-radius': 5, 'circle-color': '#FFFFFF', 'circle-stroke-color': now.color, 'circle-stroke-width': 2.5 } });
     } else {
       map.getSource(SRC).setData(data());
     }
@@ -60,11 +63,15 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
     if (done) return;
     pts.push(e.lngLat.toArray());
     draw();
-    if (mode === 'width' && pts.length === 2) finish();
-    else report();
+    report();
   }
   function onDblClick(e) {
     e.preventDefault();
+    // Both clicks of the double-click added a point at the same spot: keep one.
+    if (pts.length > 1) {
+      const [a, b] = pts.slice(-2).map((p) => map.project(p));
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 12) { pts.pop(); draw(); }
+    }
     finish();
   }
   function onKey(e) { if (e.key === 'Escape') stop(true); }
@@ -85,6 +92,7 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
   }
   function finish() {
     if (done || stopped) return;
+    if (!(value() > 0)) { stop(true); return; } // nothing measured: put the tool away
     done = true;
     unhook();
     report();
@@ -113,7 +121,7 @@ export function startMeasure(map, mode, { units = 'ft', color = '#5AA2FF', halo 
 }
 
 /**
- * A small measure toolbar: Distance / Area / Width, a live readout, Done and Clear.
+ * A small measure toolbar: Distance / Area, a live readout, Done and Clear.
  * @param {import('maplibre-gl').Map} map
  * @param {HTMLElement} el
  * @param {{units?: 'ft'|'m', colors?: (variant: string) => {color: string, halo: string}}} [opts]
@@ -134,7 +142,7 @@ export function mountMeasureBar(map, el, { units = 'ft', colors } = {}) {
   readout.hidden = true;
   const doneBtn = btn('Done', () => tool?.finish(), 'aitt-measure-btn aitt-measure-primary');
   const clearBtn = btn('Clear', () => { tool?.stop(); tool = null; sync(null); });
-  const modes = { distance: 'Distance', area: 'Area', width: 'Width' };
+  const modes = { distance: 'Distance', area: 'Area' };
   const modeBtns = Object.entries(modes).map(([m, label]) => {
     const b = btn(label, () => start(m));
     b.dataset.mode = m;
@@ -148,13 +156,12 @@ export function mountMeasureBar(map, el, { units = 'ft', colors } = {}) {
     const active = s && !s.cancelled;
     readout.hidden = !active || (s.points === 0 && !s.done);
     if (active) readout.textContent = s.text;
-    doneBtn.hidden = !active || s.done || tool?.mode === 'width';
+    doneBtn.hidden = !active || s.done;
     clearBtn.hidden = !active || !s.done;
   }
   function start(mode) {
     tool?.stop();
-    const variant = map.getContainer().dataset.mapVariant ?? 'night';
-    tool = startMeasure(map, mode, { units, ...(colors?.(variant) ?? {}),
+    tool = startMeasure(map, mode, { units, colors: () => colors?.(map.getContainer().dataset.mapVariant ?? 'night'),
       onChange: (s) => { if (s.cancelled) tool = null; sync(s); } });
   }
   sync(null);

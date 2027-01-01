@@ -100,7 +100,7 @@ When it finishes, it prints `wrote hosting.json`. That file holds only public ad
 npx.cmd wrangler r2 object put aitt-map/layers/road-details-v20261116.pmtiles --file data/traffic.pmtiles --remote --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
 ```
 
-**Rebuilding road details:** `$env:JAVA = 'C:\Users\aksha\Workspace\tools\java\jdk-21.0.13+9-jre\bin\java.exe'; node scripts/get-traffic.mjs C:/Users/aksha/Workspace/data/osm/california-latest.osm.pbf` takes about a minute. Upload the result under a new date and point `roadDetailsUrl` at it.
+**Rebuilding road details:** `$env:JAVA = '<path to a Java 21 java.exe>'; node scripts/get-traffic.mjs <path to california-latest.osm.pbf>` takes about a minute. Upload the result under a new date and point `roadDetailsUrl` at it.
 
 **Rollback:** each basemap goes up under its build date (`basemap/v20261114.pmtiles`). To go back, point `basemapUrl` in `hosting.json` at an older one and redeploy.
 

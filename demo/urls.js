@@ -1,4 +1,13 @@
 /**
+ * Numbers from a link parameter ("-122.04,37.59"), or undefined unless there are exactly `count` of them, all usable:
+ * a mistyped link opens the usual view instead of no map.
+ */
+export function numbers(param, count = 1) {
+  const n = (param ?? '').split(',').map((v) => (v.trim() === '' ? NaN : Number(v)));
+  return n.length === count && n.every(Number.isFinite) ? n : undefined;
+}
+
+/**
  * A data address from a demo link parameter (?basemap=, ?traffic=). The published demo only follows addresses on its
  * own site, so a crafted link can't show someone else's map data under our domain; local development allows any.
  * @param {string|null} param  the link parameter, if any

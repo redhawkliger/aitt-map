@@ -22,16 +22,10 @@ test('measuring Alvarado-Niles Road gives the same length as the code', async ({
   await expect(page.getByRole('status', { name: 'Measurement' })).toHaveText(await codeDistance(page, pts));
 });
 
-test('width takes two points, curb to curb, and ends itself', async ({ page }) => {
+test('there is no Width button (owner, 2026-12-06: no use without a satellite view)', async ({ page }) => {
   await ready(page);
-  await page.getByRole('button', { name: 'Width' }).click();
-  const pts = [[640, 380], [660, 460]];
-  for (const [x, y] of pts) { await page.mouse.click(x, y); await page.waitForTimeout(350); }
-  await expect(page.getByRole('status', { name: 'Measurement' })).toHaveText(await codeDistance(page, pts, 'width'));
-  await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
-  await page.mouse.click(800, 600);
-  await page.waitForTimeout(350);
-  await expect(page.getByRole('status', { name: 'Measurement' })).toHaveText(await codeDistance(page, pts, 'width'));
+  await expect(page.getByRole('button', { name: 'Distance' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Width' })).toHaveCount(0);
 });
 
 test('area of three points shows square feet', async ({ page }) => {

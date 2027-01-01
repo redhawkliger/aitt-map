@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// Road details (signals, signs, crosswalks, lanes) is the data layer every app uses. Needs data/traffic.pmtiles.
+// Road details (signals, signs, lanes) is the data layer every app uses. Needs data/traffic.pmtiles.
 async function ready(page, url = '/demo/?center=-122.0436,37.5934&zoom=17') {
   await page.goto(url);
   await page.waitForFunction(() => window.__mapIdle === true, null, { timeout: 30_000 });
@@ -30,24 +30,14 @@ test('the opacity slider fades a layer', async ({ page }) => {
   expect(await page.evaluate(() => window.__map.getPaintProperty('traffic-control', 'icon-opacity'))).toBeCloseTo(0.3, 2);
 });
 
-test('switching to Day keeps road details on, in Day colours', async ({ page }) => {
-  await ready(page);
-  await page.getByRole('radio', { name: 'Day' }).click();
-  await page.waitForFunction(() => window.__map.getStyle().name === 'aitt-day', null, { timeout: 10_000 });
-  expect(await vis(page, 'traffic-control')).toBe('visible');
-  expect(JSON.stringify(await page.evaluate(() => window.__map.getLayoutProperty('traffic-control', 'icon-image')))).toContain('-day');
-});
-
-test('every style draws the road detail icons (no missing images)', async ({ page }) => {
+test('the map is Day, with Day icons and no style picker (owner, 2026-12-06)', async ({ page }) => {
   const missing = [];
   page.on('console', (m) => /could not be loaded|Image .* missing/i.test(m.text()) && missing.push(m.text()));
   await ready(page);
-  for (const name of ['Neon', 'Matrix', 'Ember', 'Cyber', 'Report']) {
-    await page.getByRole('radio', { name }).click();
-    await page.waitForFunction((n) => window.__map.getStyle().name === 'aitt-' + n.toLowerCase(), name, { timeout: 10_000 });
-    await page.waitForFunction(() => window.__map.loaded(), null, { timeout: 30_000 });
-    expect(await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ['traffic-control'] }).length)).toBeGreaterThan(0);
-  }
+  expect(await page.evaluate(() => window.__map.getStyle().name)).toBe('aitt-day');
+  await expect(page.getByRole('radiogroup', { name: 'Map style' })).toHaveCount(0);
+  expect(JSON.stringify(await page.evaluate(() => window.__map.getLayoutProperty('traffic-control', 'icon-image')))).toContain('-day');
+  expect(await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ['traffic-control'] }).length)).toBeGreaterThan(0);
   expect(missing).toEqual([]);
 });
 
@@ -60,16 +50,11 @@ test('on a phone the panel folds into a Layers button', async ({ page }) => {
   await expect(sw).toBeVisible();
 });
 
-test('keyboard users keep their place after toggling a layer or changing style', async ({ page }) => {
+test('keyboard users keep their place after toggling a layer', async ({ page }) => {
   await ready(page);
   const sw = page.getByRole('switch', { name: 'Road details' });
   await sw.focus();
   await page.keyboard.press('Space');
   await expect(sw).not.toBeChecked();
   await expect(sw).toBeFocused();
-  const day = page.getByRole('radio', { name: 'Day' });
-  await day.focus();
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__map.getStyle().name === 'aitt-day', null, { timeout: 10_000 });
-  await expect(page.getByRole('radio', { name: 'Day' })).toBeFocused();
 });
